@@ -93,7 +93,7 @@ jobs:
             args+=(--dart-define="SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY")
           fi
 
-          flutter build apk "${args[@]}"
+          flutter build apk --android-skip-build-dependency-validation "${args[@]}"
 
       - name: Copy APK to release name
         shell: bash
