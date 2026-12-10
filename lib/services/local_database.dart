@@ -8,6 +8,7 @@ class LocalDatabase {
   LocalDatabase._();
 
   static final LocalDatabase instance = LocalDatabase._();
+  static const demoAdminPassword = 'SoqakDemo!2026';
   Database? _database;
 
   Future<Database> get database async {
@@ -121,6 +122,11 @@ class LocalDatabase {
       'salt': encodedSalt,
       'passwordHash': hash,
     });
+  }
+
+  Future<void> ensureDemoAdminAccount() async {
+    if (await hasAdminAccount) return;
+    await createAdminAccount(demoAdminPassword);
   }
 
   Future<bool> verifyAdminPassword(String password) async {

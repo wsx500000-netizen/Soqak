@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:shop/main.dart';
+import 'package:shop/services/local_database.dart';
 import 'package:shop/services/marketplace_state.dart';
 
 void main() {
@@ -24,5 +25,16 @@ void main() {
     await tester.pump();
 
     expect(find.text('تخطي'), findsOneWidget);
+  });
+
+  test('Local demo admin account is created and can sign in', () async {
+    await LocalDatabase.instance.ensureDemoAdminAccount();
+
+    expect(await LocalDatabase.instance.hasAdminAccount, isTrue);
+    expect(
+      await LocalDatabase.instance
+          .verifyAdminPassword(LocalDatabase.demoAdminPassword),
+      isTrue,
+    );
   });
 }

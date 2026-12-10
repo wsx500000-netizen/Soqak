@@ -186,6 +186,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         : 'أدخل كلمة مرور المشرف للمتابعة.',
                     textAlign: TextAlign.center,
                   ),
+                  if (!isSetup && !SupabaseService.isConfigured) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'حساب التجربة المحلي: ${LocalDatabase.demoAdminPassword}',
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
                   const SizedBox(height: 24),
                   TextFormField(
                     controller: _password,
