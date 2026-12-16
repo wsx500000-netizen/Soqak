@@ -12,11 +12,11 @@ const productDemoImg6 = "https://i.imgur.com/JfyZlnO.png";
 // End For demo
 
 const grandisExtendedFont = "Grandis Extended";
-const arabicFontFamily = "Noto Sans Arabic";
+const arabicFontFamily = "Cairo";
 
 // On color 80, 60.... those means opacity
 
-const Color primaryColor = Color(0xFF0F2942);
+const Color primaryColor = Color(0xFF0D6E52);
 const Color accentColor = Color(0xFFF59E0B);
 const Color appBackgroundColor = Color(0xFFF8FAFC);
 const List<String> listingCategories = [
@@ -33,19 +33,21 @@ const List<String> listingCategories = [
   'ساعات',
 ];
 
-const MaterialColor primaryMaterialColor =
-    MaterialColor(0xFF0F2942, <int, Color>{
-  50: Color(0xFFEAF0F5),
-  100: Color(0xFFD1DEE9),
-  200: Color(0xFFA9C0D4),
-  300: Color(0xFF7F9FB9),
-  400: Color(0xFF557E9E),
-  500: Color(0xFF0F2942),
-  600: Color(0xFF0D243A),
-  700: Color(0xFF0B1F32),
-  800: Color(0xFF091A2A),
-  900: Color(0xFF06131F),
-});
+const MaterialColor primaryMaterialColor = MaterialColor(
+  0xFF0D6E52,
+  <int, Color>{
+    50: Color(0xFFE8F4F0),
+    100: Color(0xFFC8E5DB),
+    200: Color(0xFFA4D4C3),
+    300: Color(0xFF75BDA5),
+    400: Color(0xFF429E80),
+    500: Color(0xFF0D6E52),
+    600: Color(0xFF0B634A),
+    700: Color(0xFF095740),
+    800: Color(0xFF074A37),
+    900: Color(0xFF043728),
+  },
+);
 
 const Color blackColor = Color(0xFF16161E);
 const Color blackColor80 = Color(0xFF45454B);
@@ -85,8 +87,10 @@ const Duration defaultDuration = Duration(milliseconds: 300);
 final passwordValidator = MultiValidator([
   RequiredValidator(errorText: 'Password is required'),
   MinLengthValidator(8, errorText: 'password must be at least 8 digits long'),
-  PatternValidator(r'(?=.*?[#?!@$%^&*-])',
-      errorText: 'passwords must have at least one special character')
+  PatternValidator(
+    r'(?=.*?[#?!@$%^&*-])',
+    errorText: 'passwords must have at least one special character',
+  ),
 ]);
 
 final emaildValidator = MultiValidator([

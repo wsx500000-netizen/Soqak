@@ -27,9 +27,7 @@ class SupabaseService {
         uri.scheme != 'https' ||
         uri.host.isEmpty ||
         uri.host == 'localhost') {
-      throw StateError(
-        'SUPABASE_URL must be a valid HTTPS project URL.',
-      );
+      throw StateError('SUPABASE_URL must be a valid HTTPS project URL.');
     }
     if (_anonKey.trim().length < 20 ||
         _anonKey.contains('YOUR_') ||
@@ -57,8 +55,10 @@ class SupabaseService {
   }
 
   static Future<bool> signIn(String email, String password) async {
-    final response = await client.auth
-        .signInWithPassword(email: email.trim(), password: password);
+    final response = await client.auth.signInWithPassword(
+      email: email.trim(),
+      password: password,
+    );
     final user = response.user;
     if (user == null) return false;
     return _isCurrentUserActive(user.id);
@@ -69,16 +69,11 @@ class SupabaseService {
   }
 
   static Future<void> updatePassword(String password) async {
-    await client.auth.updateUser(
-      UserAttributes(password: password),
-    );
+    await client.auth.updateUser(UserAttributes(password: password));
   }
 
   static Future<void> resendSignUpConfirmation(String email) async {
-    await client.auth.resend(
-      type: OtpType.email,
-      email: email.trim(),
-    );
+    await client.auth.resend(type: OtpType.email, email: email.trim());
   }
 
   static Future<void> sendPhoneOtp(String phone) async {
@@ -110,8 +105,10 @@ class SupabaseService {
   }
 
   static Future<bool> signUp(String email, String password) async {
-    final response =
-        await client.auth.signUp(email: email.trim(), password: password);
+    final response = await client.auth.signUp(
+      email: email.trim(),
+      password: password,
+    );
     return response.user != null && response.session != null;
   }
 
@@ -153,7 +150,6 @@ class SupabaseService {
             ignoreDuplicates: true,
           );
     }
-
   }
 
   static Future<void> setFavorite(String listingId, bool isFavorite) async {
@@ -224,10 +220,7 @@ class SupabaseService {
     if (user == null) throw StateError('Sign in before updating your profile.');
     final response = await client
         .from('profiles')
-        .update({
-          'full_name': fullName.trim(),
-          'avatar_url': avatarUrl.trim(),
-        })
+        .update({'full_name': fullName.trim(), 'avatar_url': avatarUrl.trim()})
         .eq('id', user.id)
         .select('id')
         .maybeSingle();
@@ -287,6 +280,27 @@ class SupabaseService {
         .eq('conversation_id', conversationId)
         .order('created_at')
         .map((rows) => rows);
+  }
+
+  static Stream<List<Map<String, dynamic>>> watchSupportMessages() {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in before opening support chat.');
+    return client
+        .from('support_messages')
+        .stream(primaryKey: ['id'])
+        .eq('user_id', user.id)
+        .order('created_at')
+        .map((rows) => rows);
+  }
+
+  static Future<void> sendSupportMessage(String body) async {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in before sending a message.');
+    await client.from('support_messages').insert({
+      'user_id': user.id,
+      'sender_id': user.id,
+      'body': body.trim(),
+    });
   }
 
   static Future<void> sendChatMessage(
@@ -360,6 +374,7 @@ class SupabaseService {
       'location': listing.location,
       'country_code': listing.countryCode,
       'city': listing.city.isEmpty ? listing.location : listing.city,
+      'district': listing.district,
       'price': listing.price,
       'currency': listing.currency,
       'condition': listing.condition,
@@ -386,6 +401,7 @@ class SupabaseService {
           'location': listing.location,
           'country_code': listing.countryCode,
           'city': listing.city.isEmpty ? listing.location : listing.city,
+          'district': listing.district,
           'price': listing.price,
           'currency': listing.currency,
           'condition': listing.condition,
@@ -464,17 +480,17 @@ class SupabaseService {
   }
 
   static Future<void> moderateListing(String id, String status) async {
-    await client.rpc('moderate_listing', params: {
-      'target_listing_id': id,
-      'target_status': status,
-    });
+    await client.rpc(
+      'moderate_listing',
+      params: {'target_listing_id': id, 'target_status': status},
+    );
   }
 
   static Future<void> setListingFeatured(String id, bool isFeatured) async {
-    await client.rpc('set_listing_featured', params: {
-      'target_listing_id': id,
-      'featured': isFeatured,
-    });
+    await client.rpc(
+      'set_listing_featured',
+      params: {'target_listing_id': id, 'featured': isFeatured},
+    );
   }
 
   static Future<void> reportListing({
@@ -497,16 +513,17 @@ class SupabaseService {
     final rows = await client
         .from('reports')
         .select(
-            'id,listing_id,reporter_id,reason,details,status,created_at,listings(title)')
+          'id,listing_id,reporter_id,reason,details,status,created_at,listings(title)',
+        )
         .order('created_at', ascending: false);
     return rows.cast<Map<String, Object?>>();
   }
 
   static Future<void> updateReportStatus(String id, String status) async {
-    await client.rpc('set_report_status', params: {
-      'target_report_id': id,
-      'target_status': status,
-    });
+    await client.rpc(
+      'set_report_status',
+      params: {'target_report_id': id, 'target_status': status},
+    );
   }
 
   static Future<void> deleteListing(String id) async {
@@ -546,9 +563,7 @@ class SupabaseService {
     await client.from('listings').delete().eq('id', id);
   }
 
-  static List<String> _listingImageObjectPaths(
-    Map<String, dynamic>? listing,
-  ) {
+  static List<String> _listingImageObjectPaths(Map<String, dynamic>? listing) {
     final imageUrls = <String>[
       if (listing?['image_url'] is String &&
           (listing!['image_url'] as String).isNotEmpty)
@@ -575,10 +590,10 @@ class SupabaseService {
   }
 
   static Future<void> setProfileActive(String id, bool isActive) async {
-    await client.rpc('set_profile_active', params: {
-      'target_user_id': id,
-      'active': isActive,
-    });
+    await client.rpc(
+      'set_profile_active',
+      params: {'target_user_id': id, 'active': isActive},
+    );
   }
 
   static Future<List<Map<String, Object?>>> loadPaidServices() async {
@@ -641,6 +656,7 @@ class SupabaseService {
         city: (row['city'] as String? ?? '').isEmpty
             ? row['location'] as String? ?? ''
             : row['city'] as String,
+        district: row['district'] as String? ?? '',
         price: (row['price'] as num).toInt(),
         currency: row['currency'] as String? ?? 'YER',
         condition: row['condition'] as String? ?? 'used',

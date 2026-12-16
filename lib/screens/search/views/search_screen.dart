@@ -27,7 +27,7 @@ class _SearchScreenState extends State<SearchScreen> {
   String _query = '';
   late String _category;
   String _location = 'الكل';
-  String _countryCode = 'ALL';
+  String _countryCode = 'YE';
   String _priceCurrencyLabel = 'حدد الدولة';
   String _condition = 'الكل';
   int? _minPrice;
@@ -137,8 +137,8 @@ class _SearchScreenState extends State<SearchScreen> {
           _normalize(listing.city).contains(normalizedQuery) ||
           _normalize(listing.location).contains(normalizedQuery) ||
           _normalize(listing.description).contains(normalizedQuery);
-      final matchesCategory = _category == 'الكل' ||
-          _matchesCategory(_category, listing.category);
+      final matchesCategory =
+          _category == 'الكل' || _matchesCategory(_category, listing.category);
       final matchesLocation = _location == 'الكل' || listing.city == _location;
       final matchesCountry =
           _countryCode == 'ALL' || listing.countryCode == _countryCode;
@@ -158,9 +158,8 @@ class _SearchScreenState extends State<SearchScreen> {
           matchesMin &&
           matchesMax;
     }).toList();
-    final displayedResults = SupabaseService.isConfigured
-        ? _remoteResults
-        : localResults;
+    final displayedResults =
+        SupabaseService.isConfigured ? _remoteResults : localResults;
     if (!SupabaseService.isConfigured) {
       displayedResults.sort((a, b) {
         if (a.isFeatured != b.isFeatured) return a.isFeatured ? -1 : 1;
@@ -176,9 +175,7 @@ class _SearchScreenState extends State<SearchScreen> {
         : marketCountryByCode(_countryCode).cities;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('البحث والفلاتر'),
-      ),
+      appBar: AppBar(title: const Text('البحث والفلاتر')),
       body: Column(
         children: [
           Padding(
@@ -224,7 +221,6 @@ class _SearchScreenState extends State<SearchScreen> {
                 prefixIcon: Icon(Icons.public_outlined),
               ),
               items: [
-                const DropdownMenuItem(value: 'ALL', child: Text('كل الدول')),
                 for (final country in marketCountries)
                   DropdownMenuItem(
                     value: country.code,
@@ -233,7 +229,7 @@ class _SearchScreenState extends State<SearchScreen> {
               ],
               onChanged: (value) {
                 setState(() {
-                  _countryCode = value ?? 'ALL';
+                  _countryCode = value ?? 'YE';
                   _location = 'الكل';
                   if (_countryCode != 'ALL') {
                     final country = marketCountryByCode(_countryCode);
@@ -259,10 +255,12 @@ class _SearchScreenState extends State<SearchScreen> {
                 prefixIcon: Icon(Icons.location_on_outlined),
               ),
               items: ['الكل', ...locations]
-                  .map((location) => DropdownMenuItem(
-                        value: location,
-                        child: Text(location),
-                      ))
+                  .map(
+                    (location) => DropdownMenuItem(
+                      value: location,
+                      child: Text(location),
+                    ),
+                  )
                   .toList(),
               onChanged: (value) {
                 setState(() => _location = value ?? 'الكل');
@@ -335,7 +333,8 @@ class _SearchScreenState extends State<SearchScreen> {
                         ? 'أقل سعر أكبر من أعلى سعر'
                         : SupabaseService.isConfigured && _isSearching
                             ? 'جارٍ البحث...'
-                            : SupabaseService.isConfigured && _searchError != null
+                            : SupabaseService.isConfigured &&
+                                    _searchError != null
                                 ? _searchError!
                                 : _countryCode == 'ALL' &&
                                         (_minPrice != null || _maxPrice != null)
@@ -356,11 +355,12 @@ class _SearchScreenState extends State<SearchScreen> {
                       _query = '';
                       _category = 'الكل';
                       _location = 'الكل';
-                      _countryCode = 'ALL';
+                      _countryCode = 'YE';
                       _condition = 'الكل';
                       _minPrice = null;
                       _maxPrice = null;
-                      _priceCurrencyLabel = 'حدد الدولة';
+                      _priceCurrencyLabel =
+                          marketCountryByCode('YE').currencyLabel;
                       _minPriceController.clear();
                       _maxPriceController.clear();
                     });
@@ -389,89 +389,95 @@ class _SearchScreenState extends State<SearchScreen> {
                         ),
                       )
                     : visibleResults.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.search_off_rounded,
-                          size: 56,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .primary
-                              .withOpacity(0.45),
-                        ),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'لا توجد نتائج مطابقة',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'جرّب قسمًا أو سعرًا مختلفًا',
-                          style: TextStyle(color: Colors.grey),
-                        ),
-                      ],
-                    ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: visibleResults.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final listing = visibleResults[index];
-                      return ListTile(
-                        tileColor: Theme.of(context).colorScheme.surface,
-                        onTap: () {
-                          Navigator.pushNamed(
-                            context,
-                            productDetailsScreenRoute,
-                            arguments: listing,
-                          );
-                        },
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          side: BorderSide(
-                            color: Theme.of(context).colorScheme.outlineVariant,
-                          ),
-                        ),
-                        leading: NetworkImageWithLoader(
-                          listing.imageUrl,
-                          radius: 8,
-                          width: 64,
-                          height: 64,
-                        ),
-                        title: Text(listing.title),
-                        subtitle:
-                            Text('${listing.city} • ${listing.formattedPrice}'),
-                        trailing: IconButton(
-                          onPressed: () async {
-                            try {
-                              await state.toggleFavorite(listing.id);
-                            } catch (error) {
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content:
-                                      Text('تعذر تحديث المفضلة. حاول مجددًا.'),
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.search_off_rounded,
+                                  size: 56,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .primary
+                                      .withOpacity(0.45),
+                                ),
+                                const SizedBox(height: 12),
+                                const Text(
+                                  'لا توجد نتائج مطابقة',
+                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'جرّب قسمًا أو سعرًا مختلفًا',
+                                  style: TextStyle(color: Colors.grey),
+                                ),
+                              ],
+                            ),
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.all(16),
+                            itemCount: visibleResults.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 12),
+                            itemBuilder: (context, index) {
+                              final listing = visibleResults[index];
+                              return ListTile(
+                                tileColor:
+                                    Theme.of(context).colorScheme.surface,
+                                onTap: () {
+                                  Navigator.pushNamed(
+                                    context,
+                                    productDetailsScreenRoute,
+                                    arguments: listing,
+                                  );
+                                },
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                  side: BorderSide(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .outlineVariant,
+                                  ),
+                                ),
+                                leading: NetworkImageWithLoader(
+                                  listing.imageUrl,
+                                  radius: 8,
+                                  width: 64,
+                                  height: 64,
+                                ),
+                                title: Text(listing.title),
+                                subtitle: Text(
+                                  '${listing.city} • ${listing.formattedPrice}',
+                                ),
+                                trailing: IconButton(
+                                  onPressed: () async {
+                                    try {
+                                      await state.toggleFavorite(listing.id);
+                                    } catch (error) {
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'تعذر تحديث المفضلة. حاول مجددًا.',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  icon: Icon(
+                                    state.favoriteIds.contains(listing.id)
+                                        ? Icons.favorite
+                                        : Icons.favorite_border,
+                                    color: Colors.red,
+                                  ),
                                 ),
                               );
-                            }
-                          },
-                          icon: Icon(
-                            state.favoriteIds.contains(listing.id)
-                                ? Icons.favorite
-                                : Icons.favorite_border,
-                            color: Colors.red,
+                            },
                           ),
-                        ),
-                      );
-                    },
-                  ),
           ),
         ],
       ),
     );
   }
-
 }

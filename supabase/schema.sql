@@ -18,9 +18,10 @@ create table if not exists public.listings (
   country_code text not null default 'YE'
     check (country_code in ('YE', 'SA')),
   city text not null default '',
+  district text not null default '',
   price bigint not null check (price >= 0),
   currency text not null default 'YER'
-    check (currency in ('YER', 'SAR')),
+    check (currency in ('YER', 'SAR', 'USD')),
   condition text not null default 'used'
     check (condition in ('new', 'used')),
   phone_number text not null default '',
@@ -49,8 +50,10 @@ alter table public.listings
 alter table public.listings
   add column if not exists city text not null default '';
 alter table public.listings
+  add column if not exists district text not null default '';
+alter table public.listings
   add column if not exists currency text not null default 'YER'
-    check (currency in ('YER', 'SAR'));
+    check (currency in ('YER', 'SAR', 'USD'));
 alter table public.listings
   add column if not exists condition text not null default 'used'
     check (condition in ('new', 'used'));
@@ -75,20 +78,14 @@ update public.listings set city = 'مكة المكرمة' where city = 'مكة';
 update public.listings set city = 'المدينة المنورة' where city = 'المدينة';
 update public.listings
 set currency = case when country_code = 'SA' then 'SAR' else 'YER' end
-where currency not in ('YER', 'SAR');
+where currency not in ('YER', 'SAR', 'USD');
 alter table public.listings
   drop constraint if exists listings_currency_check;
 alter table public.listings
   add constraint listings_currency_check
-  check (currency in ('YER', 'SAR'));
+  check (currency in ('YER', 'SAR', 'USD'));
 alter table public.listings
   drop constraint if exists listings_country_currency_check;
-alter table public.listings
-  add constraint listings_country_currency_check
-  check (
-    (country_code = 'YE' and currency = 'YER')
-    or (country_code = 'SA' and currency = 'SAR')
-  );
 alter table public.listings
   drop constraint if exists listings_status_check;
 alter table public.listings
@@ -150,6 +147,14 @@ create table if not exists public.messages (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.support_messages (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  sender_id uuid not null references public.profiles (id) on delete cascade,
+  body text not null check (char_length(btrim(body)) between 1 and 2000),
+  created_at timestamptz not null default now()
+);
+
 create table if not exists public.reports (
   id uuid primary key default gen_random_uuid(),
   listing_id text not null references public.listings (id) on delete cascade,
@@ -182,10 +187,12 @@ create index if not exists conversations_participants_created_idx
   on public.conversations (buyer_id, seller_id, created_at desc);
 create index if not exists messages_conversation_created_idx
   on public.messages (conversation_id, created_at);
+create index if not exists support_messages_user_created_idx
+  on public.support_messages (user_id, created_at);
 create index if not exists reports_status_created_idx
   on public.reports (status, created_at desc);
-create index if not exists listings_country_city_status_idx
-  on public.listings (country_code, city, status);
+create index if not exists listings_country_city_district_status_idx
+  on public.listings (country_code, city, district, status);
 create index if not exists seller_reviews_seller_created_idx
   on public.seller_reviews (seller_id, created_at desc);
 
@@ -348,6 +355,7 @@ alter table public.cart_items enable row level security;
 alter table public.addresses enable row level security;
 alter table public.conversations enable row level security;
 alter table public.messages enable row level security;
+alter table public.support_messages enable row level security;
 alter table public.reports enable row level security;
 alter table public.seller_reviews enable row level security;
 
@@ -361,6 +369,7 @@ grant select, insert, update, delete on public.cart_items to authenticated;
 grant select, insert, update, delete on public.addresses to authenticated;
 grant select on public.conversations to authenticated;
 grant select, insert on public.messages to authenticated;
+grant select, insert on public.support_messages to authenticated;
 grant select, insert on public.reports to authenticated;
 grant select on public.seller_reviews to anon, authenticated;
 grant insert on public.seller_reviews to authenticated;
@@ -525,6 +534,28 @@ create policy "Participants send conversation messages"
       where c.id = conversation_id
         and (select auth.uid()) in (c.buyer_id, c.seller_id)
     )
+  );
+
+drop policy if exists "Users read own support messages and staff read all"
+  on public.support_messages;
+create policy "Users read own support messages and staff read all"
+  on public.support_messages for select to authenticated
+  using (
+   (user_id = (select auth.uid()) or (select public.has_staff_role()))
+   and (select public.is_active_user())
+  );
+
+drop policy if exists "Users and staff send support messages"
+  on public.support_messages;
+create policy "Users and staff send support messages"
+  on public.support_messages for insert to authenticated
+  with check (
+   sender_id = (select auth.uid())
+   and (select public.is_active_user())
+   and (
+     user_id = (select auth.uid())
+     or (select public.has_staff_role())
+   )
   );
 
 drop policy if exists "Users create reports for active listings" on public.reports;
@@ -726,6 +757,15 @@ begin
       and tablename = 'messages'
   ) then
     alter publication supabase_realtime add table public.messages;
+  end if;
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'support_messages'
+  ) then
+    alter publication supabase_realtime add table public.support_messages;
   end if;
 end;
 $$;

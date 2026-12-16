@@ -42,9 +42,7 @@ class ListingDetailsScreen extends StatelessWidget {
               ),
             ],
           ),
-          SliverToBoxAdapter(
-            child: _ListingImageGallery(images: images),
-          ),
+          SliverToBoxAdapter(child: _ListingImageGallery(images: images)),
           SliverPadding(
             padding: const EdgeInsets.all(defaultPadding),
             sliver: SliverList(
@@ -69,8 +67,11 @@ class ListingDetailsScreen extends StatelessWidget {
                   const Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: Chip(
-                      avatar: Icon(Icons.workspace_premium,
-                          color: Color(0xFF9A6B00), size: 18),
+                      avatar: Icon(
+                        Icons.workspace_premium,
+                        color: Color(0xFF9A6B00),
+                        size: 18,
+                      ),
                       label: Text('إعلان مميز'),
                       backgroundColor: Color(0xFFFFF1C2),
                       side: BorderSide.none,
@@ -78,9 +79,10 @@ class ListingDetailsScreen extends StatelessWidget {
                   ),
                 Text(
                   listing.title,
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                  style: Theme.of(context)
+                      .textTheme
+                      .headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -105,11 +107,19 @@ class ListingDetailsScreen extends StatelessWidget {
                         value: listing.city,
                         icon: Icons.location_on_outlined,
                       ),
-                      _SpecificationRow(
-                        label: 'الحي / المنطقة',
-                        value: listing.location,
-                        icon: Icons.place_outlined,
-                      ),
+                      if (listing.district.isNotEmpty)
+                        _SpecificationRow(
+                          label: 'المديرية',
+                          value: listing.district,
+                          icon: Icons.map_outlined,
+                        ),
+                      if (listing.location != listing.district &&
+                          listing.location != listing.city)
+                        _SpecificationRow(
+                          label: 'الحي / المنطقة',
+                          value: listing.location,
+                          icon: Icons.place_outlined,
+                        ),
                       _SpecificationRow(
                         label: 'الحالة',
                         value: listing.conditionLabel,
@@ -126,13 +136,18 @@ class ListingDetailsScreen extends StatelessWidget {
                 ),
                 if (listing.description.trim().isNotEmpty) ...[
                   const SizedBox(height: 22),
-                  Text('الوصف',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          )),
+                  Text(
+                    'الوصف',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
                   const SizedBox(height: 8),
-                  Text(listing.description,
-                      style: const TextStyle(height: 1.6)),
+                  Text(
+                    listing.description,
+                    style: const TextStyle(height: 1.6),
+                  ),
                 ],
                 const SizedBox(height: 22),
                 ListTile(
@@ -158,8 +173,10 @@ class ListingDetailsScreen extends StatelessWidget {
                 if (listing.phoneNumber.isNotEmpty)
                   Card(
                     child: ListTile(
-                      leading: const Icon(Icons.call_outlined,
-                          color: Color(0xFF16834A)),
+                      leading: const Icon(
+                        Icons.call_outlined,
+                        color: Color(0xFF16834A),
+                      ),
                       title: const Text('رقم المعلن'),
                       subtitle: Text(listing.phoneNumber),
                       trailing: IconButton(
@@ -184,73 +201,78 @@ class ListingDetailsScreen extends StatelessWidget {
       ),
       bottomNavigationBar: SafeArea(
         top: false,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const AdBanner(),
-          if (listing.isSold)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(12, 8, 12, 10),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: null,
-                  child: Text('تم البيع — التواصل غير متاح'),
-                ),
-              ),
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-              child: Row(children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF16834A),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    onPressed: () => _launchContact(
-                      context,
-                      Uri(scheme: 'tel', path: listing.phoneNumber.trim()),
-                      'رقم الهاتف غير متوفر',
-                    ),
-                    icon: const Icon(Icons.call_outlined),
-                    label: const Text('اتصال'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const AdBanner(),
+            if (listing.isSold)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(12, 8, 12, 10),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: null,
+                    child: Text('تم البيع — التواصل غير متاح'),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF1E9B58),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    onPressed: () => _openWhatsApp(context),
-                    icon: const Icon(Icons.chat_outlined),
-                    label: const Text('واتساب'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: primaryColor,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => ChatScreen(listing: listing),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF16834A),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        onPressed: () => _launchContact(
+                          context,
+                          Uri(scheme: 'tel', path: listing.phoneNumber.trim()),
+                          'رقم الهاتف غير متوفر',
+                        ),
+                        icon: const Icon(Icons.call_outlined),
+                        label: const Text('اتصال'),
                       ),
                     ),
-                    icon: const Icon(Icons.forum_outlined),
-                    label: const Text('دردشة'),
-                  ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF1E9B58),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        onPressed: () => _openWhatsApp(context),
+                        icon: const Icon(Icons.chat_outlined),
+                        label: const Text('واتساب'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: primaryColor,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => ChatScreen(listing: listing),
+                          ),
+                        ),
+                        icon: const Icon(Icons.forum_outlined),
+                        label: const Text('دردشة'),
+                      ),
+                    ),
+                  ],
                 ),
-              ]),
-            ),
-        ]),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -277,8 +299,10 @@ class ListingDetailsScreen extends StatelessWidget {
       return;
     }
     try {
-      final launched =
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
       if (!launched && context.mounted) {
         _showMessage(context, 'تعذر فتح تطبيق الاتصال');
       }
@@ -294,8 +318,9 @@ class ListingDetailsScreen extends StatelessWidget {
       _showMessage(context, 'رقم واتساب غير متوفر');
       return;
     }
-    final text =
-        Uri.encodeComponent('مرحباً، أنا مهتم بإعلان: ${listing.title}');
+    final text = Uri.encodeComponent(
+      'مرحباً، أنا مهتم بإعلان: ${listing.title}',
+    );
     await _launchContact(
       context,
       Uri.parse('https://wa.me/$number?text=$text'),
@@ -339,8 +364,10 @@ class ListingDetailsScreen extends StatelessWidget {
               DropdownButtonFormField<String>(
                 value: reason,
                 items: reasons
-                    .map((item) =>
-                        DropdownMenuItem(value: item, child: Text(item)))
+                    .map(
+                      (item) =>
+                          DropdownMenuItem(value: item, child: Text(item)),
+                    )
                     .toList(),
                 onChanged: (value) =>
                     setDialogState(() => reason = value ?? reason),
@@ -363,10 +390,10 @@ class ListingDetailsScreen extends StatelessWidget {
               child: const Text('إلغاء'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(
-                dialogContext,
-                (reason, detailsController.text.trim()),
-              ),
+              onPressed: () => Navigator.pop(dialogContext, (
+                reason,
+                detailsController.text.trim(),
+              )),
               child: const Text('إرسال البلاغ'),
             ),
           ],
@@ -598,23 +625,17 @@ class _SellerProfileScreenState extends State<SellerProfileScreen> {
 
   Future<_SellerProfileData> _load() async {
     if (SupabaseService.isConfigured) {
-      final profile =
-          await SupabaseService.loadSellerProfile(widget.sellerId);
-      final listings =
-          await SupabaseService.loadSellerListings(widget.sellerId);
-      return _SellerProfileData(
-        profile: profile,
-        listings: listings,
+      final profile = await SupabaseService.loadSellerProfile(widget.sellerId);
+      final listings = await SupabaseService.loadSellerListings(
+        widget.sellerId,
       );
+      return _SellerProfileData(profile: profile, listings: listings);
     }
     final listings = MarketplaceScope.of(context)
         .listings
         .where((listing) => listing.createdBy == widget.sellerId)
         .toList();
-    return _SellerProfileData(
-      profile: null,
-      listings: listings,
-    );
+    return _SellerProfileData(profile: null, listings: listings);
   }
 
   @override
@@ -637,8 +658,7 @@ class _SellerProfileScreenState extends State<SellerProfileScreen> {
             final averageRating =
                 (profile['average_rating'] as num?)?.toStringAsFixed(1) ??
                     '0.0';
-            final reviewCount =
-                (profile['review_count'] as num?)?.toInt() ?? 0;
+            final reviewCount = (profile['review_count'] as num?)?.toInt() ?? 0;
             final firstListingId =
                 data.listings.isEmpty ? null : data.listings.first.id;
 
@@ -742,10 +762,7 @@ class _SellerProfileScreenState extends State<SellerProfileScreen> {
 }
 
 class _SellerProfileData {
-  const _SellerProfileData({
-    required this.profile,
-    required this.listings,
-  });
+  const _SellerProfileData({required this.profile, required this.listings});
 
   final Map<String, Object?>? profile;
   final List<ListingModel> listings;

@@ -13,12 +13,14 @@ class ChatScreen extends StatefulWidget {
     this.conversationId,
     this.listingId,
     this.name = 'البائع',
+    this.isSupport = false,
   });
 
   final ListingModel? listing;
   final String? conversationId;
   final String? listingId;
   final String name;
+  final bool isSupport;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -30,13 +32,15 @@ class _ChatScreenState extends State<ChatScreen> {
   List<Map<String, Object?>> _localConversations = [];
   List<Map<String, dynamic>> _conversations = [];
   Stream<List<Map<String, dynamic>>>? _messageStream;
+  Stream<List<Map<String, dynamic>>>? _supportMessageStream;
   String? _conversationId;
   String? _error;
   bool _loaded = false;
   bool _sending = false;
 
   bool get _usesSupabase => SupabaseService.isConfigured;
-  String get _chatName => widget.listing?.title ?? widget.name;
+  String get _chatName =>
+      widget.isSupport ? 'خدمة العملاء' : widget.listing?.title ?? widget.name;
 
   @override
   void initState() {
@@ -45,6 +49,27 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _initialize() async {
+    if (widget.isSupport) {
+      if (!_usesSupabase) {
+        await _loadLocalMessages();
+        return;
+      }
+      if (SupabaseService.currentUser == null) {
+        if (mounted) setState(() => _loaded = true);
+        return;
+      }
+      try {
+        _supportMessageStream = SupabaseService.watchSupportMessages();
+        _error = null;
+      } catch (error) {
+        _error = 'تعذر تحميل محادثة الدعم. تحقق من اتصالك وحاول مجددًا.';
+        debugPrint('Support chat initialization failed: $error');
+      } finally {
+        if (mounted) setState(() => _loaded = true);
+      }
+      return;
+    }
+
     if (!_usesSupabase) {
       if (widget.listing != null ||
           widget.conversationId != null ||
@@ -154,7 +179,9 @@ class _ChatScreenState extends State<ChatScreen> {
     if (body.isEmpty || _sending) return;
     setState(() => _sending = true);
     try {
-      if (_usesSupabase) {
+      if (widget.isSupport && _usesSupabase) {
+        await SupabaseService.sendSupportMessage(body);
+      } else if (_usesSupabase) {
         final conversationId = _conversationId;
         if (conversationId == null) {
           throw StateError('Conversation is not ready.');
@@ -193,17 +220,17 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     final user = SupabaseService.currentUser;
-    final title = widget.listing?.title ??
-        (widget.conversationId == null &&
-                widget.listingId == null &&
-                (widget.listing == null)
-            ? 'المحادثات'
-            : widget.name);
+    final title = widget.isSupport
+        ? 'خدمة العملاء'
+        : widget.listing?.title ??
+            (widget.conversationId == null &&
+                    widget.listingId == null &&
+                    (widget.listing == null)
+                ? 'دردشاتي'
+                : widget.name);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-      ),
+      appBar: AppBar(title: Text(title)),
       body: _usesSupabase && user == null
           ? _buildSignInPrompt()
           : widget.listing == null &&
@@ -232,8 +259,11 @@ class _ChatScreenState extends State<ChatScreen> {
               padding: EdgeInsets.all(24),
               child: Column(
                 children: [
-                  Icon(Icons.chat_bubble_outline,
-                      size: 52, color: Color(0xFF8A9492)),
+                  Icon(
+                    Icons.chat_bubble_outline,
+                    size: 52,
+                    color: Color(0xFF8A9492),
+                  ),
                   SizedBox(height: 12),
                   Text(
                     'لا توجد محادثات بعد',
@@ -302,8 +332,10 @@ class _ChatScreenState extends State<ChatScreen> {
           children: [
             const Icon(Icons.lock_outline, size: 48),
             const SizedBox(height: 12),
-            const Text(
-              'سجّل الدخول لبدء المحادثة ومزامنتها مع حسابك.',
+            Text(
+              widget.isSupport
+                  ? 'سجّل الدخول لمراسلة خدمة العملاء ومتابعة الردود.'
+                  : 'سجّل الدخول لبدء المحادثة ومزامنتها مع حسابك.',
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
@@ -312,8 +344,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 context,
                 MaterialPageRoute<void>(
                   builder: (_) => LoginScreen(
-                    redirectRoute: chatScreenRoute,
-                    redirectArguments: widget.listing,
+                    redirectRoute: widget.isSupport
+                        ? supportChatScreenRoute
+                        : chatScreenRoute,
+                    redirectArguments: widget.isSupport ? null : widget.listing,
                   ),
                 ),
               ),
@@ -355,9 +389,7 @@ class _ChatScreenState extends State<ChatScreen> {
               : 'إعلان';
           final isBuyer = conversation['buyer_id'] == currentUserId;
           return ListTile(
-            leading: const CircleAvatar(
-              child: Icon(Icons.chat_bubble_outline),
-            ),
+            leading: const CircleAvatar(child: Icon(Icons.chat_bubble_outline)),
             title: Text(listingTitle),
             subtitle: Text(isBuyer ? 'أنت المشتري' : 'أنت البائع'),
             trailing: const Icon(Icons.chevron_left),
@@ -434,7 +466,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _buildRemoteMessages() {
-    final stream = _messageStream;
+    final stream = widget.isSupport ? _supportMessageStream : _messageStream;
     if (stream == null) return _buildError('تعذر فتح تدفق الرسائل.');
     return StreamBuilder<List<Map<String, dynamic>>>(
       stream: stream,

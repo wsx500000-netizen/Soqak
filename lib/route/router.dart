@@ -4,7 +4,6 @@ import 'package:shop/entry_point.dart';
 import 'package:shop/models/listing_model.dart';
 import 'package:shop/screens/marketplace/add_listing_screen.dart';
 import 'package:shop/screens/marketplace/chat_screen.dart';
-import 'package:shop/screens/admin/admin_dashboard_screen.dart';
 import 'package:shop/screens/marketplace/paid_services_screen.dart';
 import 'package:shop/screens/marketplace/listing_details_screen.dart';
 import 'package:shop/screens/onbording/views/splash_screen.dart';
@@ -59,9 +58,7 @@ import 'screen_export.dart';
 Route<dynamic> generateRoute(RouteSettings settings) {
   switch (settings.name) {
     case splashScreenRoute:
-      return MaterialPageRoute(
-        builder: (context) => const SplashScreen(),
-      );
+      return MaterialPageRoute(builder: (context) => const SplashScreen());
     case paidServicesScreenRoute:
       return MaterialPageRoute(
         builder: (context) => PaidServicesScreen(
@@ -79,9 +76,7 @@ Route<dynamic> generateRoute(RouteSettings settings) {
         ),
       );
     case myListingsScreenRoute:
-      return MaterialPageRoute(
-        builder: (context) => const MyListingsScreen(),
-      );
+      return MaterialPageRoute(builder: (context) => const MyListingsScreen());
     case chatScreenRoute:
       return MaterialPageRoute(
         builder: (context) {
@@ -89,14 +84,12 @@ Route<dynamic> generateRoute(RouteSettings settings) {
           return ChatScreen(listing: listing is ListingModel ? listing : null);
         },
       );
-    case adminDashboardScreenRoute:
+    case supportChatScreenRoute:
       return MaterialPageRoute(
-        builder: (context) => const AdminDashboardScreen(),
+        builder: (context) => const ChatScreen(isSupport: true),
       );
     case onbordingScreenRoute:
-      return MaterialPageRoute(
-        builder: (context) => const OnBordingScreen(),
-      );
+      return MaterialPageRoute(builder: (context) => const OnBordingScreen());
     // case preferredLanuageScreenRoute:
     //   return MaterialPageRoute(
     //     builder: (context) => const PreferredLanguageScreen(),
@@ -111,13 +104,9 @@ Route<dynamic> generateRoute(RouteSettings settings) {
           ),
         );
       }
-      return MaterialPageRoute(
-        builder: (context) => const LoginScreen(),
-      );
+      return MaterialPageRoute(builder: (context) => const LoginScreen());
     case signUpScreenRoute:
-      return MaterialPageRoute(
-        builder: (context) => const SignUpScreen(),
-      );
+      return MaterialPageRoute(builder: (context) => const SignUpScreen());
     // case profileSetupScreenRoute:
     //   return MaterialPageRoute(
     //     builder: (context) => const ProfileSetupScreen(),
@@ -199,7 +188,8 @@ Route<dynamic> generateRoute(RouteSettings settings) {
           return const _SimpleInfoScreen(
             title: 'الإعلان غير متاح',
             icon: Icons.search_off_outlined,
-            message: 'تعذر فتح هذا الإعلان. ارجع إلى السوق واختر إعلانًا منشورًا.',
+            message:
+                'تعذر فتح هذا الإعلان. ارجع إلى السوق واختر إعلانًا منشورًا.',
           );
         },
       );
@@ -217,9 +207,7 @@ Route<dynamic> generateRoute(RouteSettings settings) {
     //     builder: (context) => const AddReviewScreen(),
     //   );
     case homeScreenRoute:
-      return MaterialPageRoute(
-        builder: (context) => const HomeScreen(),
-      );
+      return MaterialPageRoute(builder: (context) => const HomeScreen());
     // case brandScreenRoute:
     //   return MaterialPageRoute(
     //     builder: (context) => const BrandScreen(),
@@ -233,17 +221,11 @@ Route<dynamic> generateRoute(RouteSettings settings) {
     //     builder: (context) => const SubDiscoverScreen(),
     //   );
     case discoverScreenRoute:
-      return MaterialPageRoute(
-        builder: (context) => const DiscoverScreen(),
-      );
+      return MaterialPageRoute(builder: (context) => const DiscoverScreen());
     case onSaleScreenRoute:
-      return MaterialPageRoute(
-        builder: (context) => const OnSaleScreen(),
-      );
+      return MaterialPageRoute(builder: (context) => const OnSaleScreen());
     case kidsScreenRoute:
-      return MaterialPageRoute(
-        builder: (context) => const KidsScreen(),
-      );
+      return MaterialPageRoute(builder: (context) => const KidsScreen());
     case searchScreenRoute:
       final arguments = settings.arguments;
       return MaterialPageRoute(
@@ -254,8 +236,8 @@ Route<dynamic> generateRoute(RouteSettings settings) {
                   ? arguments['category'] as String? ?? 'الكل'
                   : 'الكل',
           initialCountryCode: arguments is Map
-              ? arguments['countryCode'] as String? ?? 'ALL'
-              : 'ALL',
+              ? arguments['countryCode'] as String? ?? 'YE'
+              : 'YE',
         ),
       );
     // case searchHistoryScreenRoute:
@@ -263,17 +245,11 @@ Route<dynamic> generateRoute(RouteSettings settings) {
     //     builder: (context) => const SearchHistoryScreen(),
     //   );
     case bookmarkScreenRoute:
-      return MaterialPageRoute(
-        builder: (context) => const BookmarkScreen(),
-      );
+      return MaterialPageRoute(builder: (context) => const BookmarkScreen());
     case entryPointScreenRoute:
-      return MaterialPageRoute(
-        builder: (context) => const EntryPoint(),
-      );
+      return MaterialPageRoute(builder: (context) => const EntryPoint());
     case profileScreenRoute:
-      return MaterialPageRoute(
-        builder: (context) => const ProfileScreen(),
-      );
+      return MaterialPageRoute(builder: (context) => const ProfileScreen());
     // case getHelpScreenRoute:
     //   return MaterialPageRoute(
     //     builder: (context) => const GetHelpScreen(),
@@ -283,9 +259,7 @@ Route<dynamic> generateRoute(RouteSettings settings) {
     //     builder: (context) => const ChatScreen(),
     //   );
     case userInfoScreenRoute:
-      return MaterialPageRoute(
-        builder: (context) => const UserInfoScreen(),
-      );
+      return MaterialPageRoute(builder: (context) => const UserInfoScreen());
     // case currentPasswordScreenRoute:
     //   return MaterialPageRoute(
     //     builder: (context) => const CurrentPasswordScreen(),
@@ -327,9 +301,7 @@ Route<dynamic> generateRoute(RouteSettings settings) {
     //     builder: (context) => const CancleOrderScreen(),
     //   );
     case preferencesScreenRoute:
-      return MaterialPageRoute(
-        builder: (context) => const PreferencesScreen(),
-      );
+      return MaterialPageRoute(builder: (context) => const PreferencesScreen());
     case selectLanguageScreenRoute:
       return MaterialPageRoute(
         builder: (context) => const _SimpleInfoScreen(
@@ -353,13 +325,9 @@ Route<dynamic> generateRoute(RouteSettings settings) {
     //     builder: (context) => const EmptyPaymentScreen(),
     //   );
     case emptyWalletScreenRoute:
-      return MaterialPageRoute(
-        builder: (context) => const EmptyWalletScreen(),
-      );
+      return MaterialPageRoute(builder: (context) => const EmptyWalletScreen());
     case walletScreenRoute:
-      return MaterialPageRoute(
-        builder: (context) => const WalletScreen(),
-      );
+      return MaterialPageRoute(builder: (context) => const WalletScreen());
     // case paymentMethodScreenRoute:
     //   return MaterialPageRoute(
     //     builder: (context) => const PaymentMethodScreen(),
@@ -420,10 +388,7 @@ class _PolicySection {
 }
 
 class _PolicyScreen extends StatelessWidget {
-  const _PolicyScreen({
-    required this.title,
-    required this.sections,
-  });
+  const _PolicyScreen({required this.title, required this.sections});
 
   final String title;
   final List<_PolicySection> sections;

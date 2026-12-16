@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../components/soqak_logo.dart';
 import '../../../constants.dart';
 import '../../../route/route_constants.dart';
 
@@ -16,27 +18,34 @@ class _OnBordingScreenState extends State<OnBordingScreen> {
 
   static const _pages = [
     _OnboardingPageData(
-      icon: Icons.travel_explore_rounded,
-      eyebrow: 'اكتشف عالمك',
-      title: 'كل ما تبحث عنه\nفي مكان واحد',
+      icon: Icons.directions_car_rounded,
+      eyebrow: 'سيارات',
+      title: 'سيارتك القادمة\nتبدأ من هنا',
       description:
-          'سيارات، عقارات، أجهزة وأكثر. تصفّح إعلانات قريبة منك واكتشف فرصاً جديدة كل يوم.',
-      colors: [Color(0xFF0F2942), Color(0xFF315D80)],
+          'تصفّح السيارات المعروضة في محافظات اليمن وتواصل مباشرة مع أصحابها.',
+      colors: [Color(0xFF0D513F), Color(0xFF27836A)],
     ),
     _OnboardingPageData(
-      icon: Icons.forum_rounded,
-      eyebrow: 'تواصل بثقة',
-      title: 'تواصل مباشرة\nمع أصحاب الإعلانات',
-      description: 'راسل البائع، اتصل به أو تواصل عبر واتساب بكل سهولة وأمان.',
-      colors: [Color(0xFF173B5A), Color(0xFF457BA3)],
+      icon: Icons.home_work_rounded,
+      eyebrow: 'عقارات',
+      title: 'اعثر على مكانك\nالمناسب',
+      description: 'اكتشف العقارات المعروضة للبيع أو الإيجار بالقرب منك.',
+      colors: [Color(0xFF0D513F), Color(0xFF27836A)],
     ),
     _OnboardingPageData(
-      icon: Icons.campaign_rounded,
-      eyebrow: 'فرصتك تبدأ هنا',
-      title: 'أضف إعلانك\nليصل إلى الجميع',
+      icon: Icons.devices_rounded,
+      eyebrow: 'هواتف وشاشات',
+      title: 'أجهزتك المفضلة\nعلى بُعد رسالة',
+      description: 'قارن الخيارات وابحث عن هاتف أو شاشة تناسب احتياجك.',
+      colors: [Color(0xFF493B20), Color(0xFF8F6826)],
+    ),
+    _OnboardingPageData(
+      icon: Icons.weekend_rounded,
+      eyebrow: 'أثاث ووظائف',
+      title: 'أثث بيتك أو\nابدأ فرصتك الجديدة',
       description:
-          'انشر إعلانك مجاناً، وامنحه ظهوراً أكبر مع خيارات التمييز الاحترافية.',
-      colors: [Color(0xFF0F2942), Color(0xFF3A627F)],
+          'تسوّق الأثاث وابحث عن فرص العمل، أو انشر إعلانك ليصل للمهتمين.',
+      colors: [Color(0xFF373148), Color(0xFF665A87)],
     ),
   ];
 
@@ -46,7 +55,7 @@ class _OnBordingScreenState extends State<OnBordingScreen> {
     super.dispose();
   }
 
-  void _continue() {
+  Future<void> _continue() async {
     if (_pageIndex < _pages.length - 1) {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 420),
@@ -54,19 +63,29 @@ class _OnBordingScreenState extends State<OnBordingScreen> {
       );
       return;
     }
-    Navigator.pushNamedAndRemoveUntil(
-      context,
-      entryPointScreenRoute,
-      (route) => false,
-    );
+    await _finishOnboarding();
   }
 
-  void _skip() {
-    Navigator.pushNamedAndRemoveUntil(
-      context,
-      entryPointScreenRoute,
-      (route) => false,
-    );
+  Future<void> _skip() => _finishOnboarding();
+
+  Future<void> _finishOnboarding() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final saved = await preferences.setBool('has_seen_onboarding', true);
+      if (!saved) throw StateError('Unable to save onboarding preference.');
+      if (!mounted) return;
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        entryPointScreenRoute,
+        (route) => false,
+      );
+    } catch (error) {
+      debugPrint('Saving onboarding preference failed: $error');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر حفظ اختيارك. حاول مجددًا.')),
+      );
+    }
   }
 
   @override
@@ -81,24 +100,9 @@ class _OnBordingScreenState extends State<OnBordingScreen> {
             children: [
               Row(
                 children: [
-                  Image.asset(
-                    'assets/logo/soqak_app_icon.png',
-                    width: 38,
-                    height: 38,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'سوقك',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: primaryColor,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
+                  const SoqakLogo(iconSize: 38, textSize: 20),
                   const Spacer(),
-                  TextButton(
-                    onPressed: _skip,
-                    child: const Text('تخطي'),
-                  ),
+                  TextButton(onPressed: _skip, child: const Text('تخطي')),
                 ],
               ),
               Expanded(
@@ -146,11 +150,18 @@ class _OnBordingScreenState extends State<OnBordingScreen> {
                 width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: _continue,
-                  icon: Icon(isLastPage
-                      ? Icons.arrow_forward_rounded
-                      : Icons.arrow_back_rounded),
-                  label: Text(isLastPage ? 'ابدأ التصفح' : 'التالي'),
+                  icon: Icon(
+                    isLastPage
+                        ? Icons.arrow_forward_rounded
+                        : Icons.arrow_back_rounded,
+                  ),
+                  label: Text(isLastPage ? 'ابدأ الآن' : 'التالي'),
                 ),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: _finishOnboarding,
+                child: const Text('تصفح كزائر'),
               ),
             ],
           ),
@@ -233,7 +244,9 @@ class _OnboardingPage extends StatelessWidget {
                       end: 22,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(30),
@@ -241,13 +254,18 @@ class _OnboardingPage extends StatelessWidget {
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.verified_rounded,
-                                color: Colors.white, size: 16),
+                            Icon(
+                              Icons.verified_rounded,
+                              color: Colors.white,
+                              size: 16,
+                            ),
                             SizedBox(width: 6),
                             Text(
                               'سوقك الموثوق',
-                              style:
-                                  TextStyle(color: Colors.white, fontSize: 12),
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                              ),
                             ),
                           ],
                         ),

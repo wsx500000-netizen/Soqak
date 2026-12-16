@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:shop/components/list_tile/divider_list_tile.dart';
 import 'package:shop/constants.dart';
 import 'package:shop/route/screen_export.dart';
@@ -54,20 +55,6 @@ class ProfileScreen extends StatelessWidget {
               Navigator.pushNamed(context, chatScreenRoute);
             },
           ),
-          if (SupabaseService.isConfigured)
-            FutureBuilder<bool>(
-              future: SupabaseService.hasStaffAccess,
-              builder: (context, snapshot) {
-                if (snapshot.data != true) return const SizedBox.shrink();
-                return ProfileMenuListTile(
-                  text: "لوحة المشرف",
-                  svgSrc: "assets/icons/Preferences.svg",
-                  press: () {
-                    Navigator.pushNamed(context, adminDashboardScreenRoute);
-                  },
-                );
-              },
-            ),
           ProfileMenuListTile(
             text: "المفضلة",
             svgSrc: "assets/icons/Wishlist.svg",
@@ -84,16 +71,40 @@ class ProfileScreen extends StatelessWidget {
           ),
           const SizedBox(height: defaultPadding),
           Padding(
+            padding: const EdgeInsets.symmetric(horizontal: defaultPadding),
+            child: _CustomerSupportCard(
+              onOpenChat: () =>
+                  Navigator.pushNamed(context, supportChatScreenRoute),
+              onOpenWhatsApp: () => _launchSupportUri(
+                context,
+                Uri.parse('https://wa.me/967780767767'),
+              ),
+              onSendEmail: () => _launchSupportUri(
+                context,
+                Uri(
+                  scheme: 'mailto',
+                  path: 'wsx500000@gmail.com',
+                  queryParameters: {'subject': 'الدعم الفني - سوقك'},
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: defaultPadding),
+          Padding(
             padding: const EdgeInsets.symmetric(
-                horizontal: defaultPadding, vertical: defaultPadding / 2),
+              horizontal: defaultPadding,
+              vertical: defaultPadding / 2,
+            ),
             child: Text(
               "التخصيص",
               style: Theme.of(context).textTheme.titleSmall,
             ),
           ),
           FutureBuilder<bool>(
-            future: LocalDatabase.instance
-                .getSettingBool('notifications.messages', defaultValue: true),
+            future: LocalDatabase.instance.getSettingBool(
+              'notifications.messages',
+              defaultValue: true,
+            ),
             builder: (context, snapshot) {
               final enabled = snapshot.data ?? true;
               return DividerListTileWithTrilingText(
@@ -119,7 +130,9 @@ class ProfileScreen extends StatelessWidget {
           const SizedBox(height: defaultPadding),
           Padding(
             padding: const EdgeInsets.symmetric(
-                horizontal: defaultPadding, vertical: defaultPadding / 2),
+              horizontal: defaultPadding,
+              vertical: defaultPadding / 2,
+            ),
             child: Text(
               "الإعدادات",
               style: Theme.of(context).textTheme.titleSmall,
@@ -135,7 +148,9 @@ class ProfileScreen extends StatelessWidget {
           const SizedBox(height: defaultPadding),
           Padding(
             padding: const EdgeInsets.symmetric(
-                horizontal: defaultPadding, vertical: defaultPadding / 2),
+              horizontal: defaultPadding,
+              vertical: defaultPadding / 2,
+            ),
             child: Text(
               "المساعدة والدعم",
               style: Theme.of(context).textTheme.titleSmall,
@@ -199,18 +214,109 @@ class ProfileScreen extends StatelessWidget {
               "assets/icons/Logout.svg",
               height: 24,
               width: 24,
-              colorFilter: const ColorFilter.mode(
-                errorColor,
-                BlendMode.srcIn,
-              ),
+              colorFilter: const ColorFilter.mode(errorColor, BlendMode.srcIn),
             ),
             title: const Text(
               "تسجيل الخروج",
               style: TextStyle(color: errorColor, fontSize: 14, height: 1),
             ),
-          )
+          ),
         ],
       ),
     );
   }
+}
+
+Future<void> _launchSupportUri(BuildContext context, Uri uri) async {
+  try {
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر فتح التطبيق المطلوب.')),
+      );
+    }
+  } catch (error) {
+    debugPrint('Opening customer support link failed: $error');
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر فتح التطبيق المطلوب.')),
+      );
+    }
+  }
+}
+
+class _CustomerSupportCard extends StatelessWidget {
+  const _CustomerSupportCard({
+    required this.onOpenChat,
+    required this.onOpenWhatsApp,
+    required this.onSendEmail,
+  });
+
+  final VoidCallback onOpenChat;
+  final VoidCallback onOpenWhatsApp;
+  final VoidCallback onSendEmail;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.primaryContainer,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.support_agent_rounded,
+                  color: Theme.of(context).colorScheme.primary,
+                  size: 28,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'تواصل مع خدمة العملاء',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'نحن هنا لمساعدتك عبر القناة التي تناسبك.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: onOpenChat,
+                icon: const Icon(Icons.chat_rounded),
+                label: const Text('دردشة مباشرة مع الدعم'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: onOpenWhatsApp,
+                    icon: const Icon(Icons.phone_rounded),
+                    label: const Text('واتساب'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: onSendEmail,
+                    icon: const Icon(Icons.email_outlined),
+                    label: const Text('البريد'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
 }

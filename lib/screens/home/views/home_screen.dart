@@ -19,7 +19,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedFilter = 0;
-  String _selectedCountryCode = 'ALL';
+  String _selectedCountryCode = 'YE';
   final _heroController = PageController(viewportFraction: 0.94);
   Timer? _heroTimer;
 
@@ -50,9 +50,11 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final state = MarketplaceScope.of(context);
     final visibleListings = state.listings
-        .where((listing) =>
-            _selectedCountryCode == 'ALL' ||
-            listing.countryCode == _selectedCountryCode)
+        .where(
+          (listing) =>
+              _selectedCountryCode == 'ALL' ||
+              listing.countryCode == _selectedCountryCode,
+        )
         .toList();
     switch (_selectedFilter) {
       case 1:
@@ -96,7 +98,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   children: [
-                    ('ALL', 'الكل'),
                     for (final country in marketCountries)
                       (country.code, country.name),
                   ]
@@ -121,8 +122,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 height: 104,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: defaultPadding),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: defaultPadding,
+                  ),
                   children: [
                     for (final category in categories)
                       Padding(
@@ -154,9 +156,11 @@ class _HomeScreenState extends State<HomeScreen> {
                                   child: Icon(category.$2, color: primaryColor),
                                 ),
                                 const SizedBox(height: 5),
-                                Text(category.$1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 11)),
+                                Text(
+                                  category.$1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 11),
+                                ),
                               ],
                             ),
                           ),
@@ -195,10 +199,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         _selectedFilter == 3 && _selectedCountryCode == 'ALL'
                             ? 'حدد الدولة لترتيب السعر'
                             : _filters[_selectedFilter],
-                        style:
-                            Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                ),
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
                       ),
                     ),
                     Text(
@@ -233,8 +237,11 @@ class _HomeScreenState extends State<HomeScreen> {
                             padding: EdgeInsets.symmetric(vertical: 48),
                             child: Column(
                               children: [
-                                Icon(Icons.inventory_2_outlined,
-                                    size: 52, color: Colors.grey),
+                                Icon(
+                                  Icons.inventory_2_outlined,
+                                  size: 52,
+                                  color: Colors.grey,
+                                ),
                                 SizedBox(height: 10),
                                 Text('لا توجد إعلانات متاحة حاليًا'),
                               ],
@@ -432,17 +439,16 @@ class _ListingCardState extends State<_ListingCard>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  NetworkImageWithLoader(
-                    listing.imageUrl,
-                    radius: 0,
-                  ),
+                  NetworkImageWithLoader(listing.imageUrl, radius: 0),
                   if (listing.isFeatured)
                     PositionedDirectional(
                       top: 8,
                       start: 8,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFFFF1C2),
                           borderRadius: BorderRadius.circular(20),
@@ -450,8 +456,11 @@ class _ListingCardState extends State<_ListingCard>
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.workspace_premium,
-                                size: 14, color: Color(0xFF9A6B00)),
+                            Icon(
+                              Icons.workspace_premium,
+                              size: 14,
+                              color: Color(0xFF9A6B00),
+                            ),
                             SizedBox(width: 3),
                             Text(
                               'مميز',
@@ -471,7 +480,9 @@ class _ListingCardState extends State<_ListingCard>
                       start: 8,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFE7F8EE),
                           borderRadius: BorderRadius.circular(20),
@@ -491,7 +502,9 @@ class _ListingCardState extends State<_ListingCard>
                     end: 8,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 7, vertical: 4),
+                        horizontal: 7,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.black.withValues(alpha: 0.56),
                         borderRadius: BorderRadius.circular(20),
@@ -499,13 +512,18 @@ class _ListingCardState extends State<_ListingCard>
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.photo_library_outlined,
-                              color: Colors.white, size: 12),
+                          const Icon(
+                            Icons.photo_library_outlined,
+                            color: Colors.white,
+                            size: 12,
+                          ),
                           const SizedBox(width: 3),
                           Text(
                             '${listing.imageUrls.isEmpty ? (listing.imageUrl.isEmpty ? 0 : 1) : listing.imageUrls.length}',
                             style: const TextStyle(
-                                color: Colors.white, fontSize: 10),
+                              color: Colors.white,
+                              fontSize: 10,
+                            ),
                           ),
                         ],
                       ),
@@ -528,8 +546,9 @@ class _ListingCardState extends State<_ListingCard>
                             if (!context.mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content:
-                                    Text('تعذر تحديث المفضلة. حاول مجددًا.'),
+                                content: Text(
+                                  'تعذر تحديث المفضلة. حاول مجددًا.',
+                                ),
                               ),
                             );
                           }
@@ -560,7 +579,7 @@ class _ListingCardState extends State<_ListingCard>
                     listing.formattedPrice,
                     style: const TextStyle(
                       color: primaryColor,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -572,16 +591,21 @@ class _ListingCardState extends State<_ListingCard>
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      const Icon(Icons.location_on_outlined,
-                          size: 14, color: Colors.grey),
+                      const Icon(
+                        Icons.location_on_outlined,
+                        size: 14,
+                        color: Colors.grey,
+                      ),
                       const SizedBox(width: 2),
                       Expanded(
                         child: Text(
                           '${listing.city.isEmpty ? listing.location : listing.city}${listing.location != listing.city && listing.location.isNotEmpty ? ' · ${listing.location}' : ''}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style:
-                              const TextStyle(fontSize: 12, color: Colors.grey),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey,
+                          ),
                         ),
                       ),
                     ],

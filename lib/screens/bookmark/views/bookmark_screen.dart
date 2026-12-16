@@ -44,10 +44,7 @@ class BookmarkScreen extends StatelessWidget {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            NetworkImageWithLoader(
-                              listing.imageUrl,
-                              radius: 0,
-                            ),
+                            NetworkImageWithLoader(listing.imageUrl, radius: 0),
                             Positioned(
                               left: 6,
                               top: 6,
@@ -61,13 +58,16 @@ class BookmarkScreen extends StatelessWidget {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       const SnackBar(
                                         content: Text(
-                                            'تعذر تحديث المفضلة. حاول مجددًا.'),
+                                          'تعذر تحديث المفضلة. حاول مجددًا.',
+                                        ),
                                       ),
                                     );
                                   }
                                 },
-                                icon: const Icon(Icons.favorite,
-                                    color: Colors.red),
+                                icon: const Icon(
+                                  Icons.favorite,
+                                  color: Colors.red,
+                                ),
                               ),
                             ),
                           ],
@@ -81,8 +81,9 @@ class BookmarkScreen extends StatelessWidget {
                             Text(
                               listing.formattedPrice,
                               style: const TextStyle(
-                                  color: primaryColor,
-                                  fontWeight: FontWeight.w700),
+                                color: primaryColor,
+                                fontWeight: FontWeight.w900,
+                              ),
                             ),
                             Text(
                               listing.title,
