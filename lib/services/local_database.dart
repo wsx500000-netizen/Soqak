@@ -19,7 +19,7 @@ class LocalDatabase {
     final path = join(await getDatabasesPath(), 'soqak.db');
     _database = await openDatabase(
       path,
-      version: 11,
+      version: 13,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE listings (
@@ -30,6 +30,7 @@ class LocalDatabase {
             countryCode TEXT NOT NULL DEFAULT 'YE',
             city TEXT NOT NULL DEFAULT '',
             district TEXT NOT NULL DEFAULT '',
+            subcategory TEXT NOT NULL DEFAULT '',
             price INTEGER NOT NULL,
             currency TEXT NOT NULL DEFAULT 'YER',
             condition TEXT NOT NULL DEFAULT 'used',
@@ -73,6 +74,15 @@ class LocalDatabase {
           if (!names.contains('district')) {
             await db.execute(
               "ALTER TABLE listings ADD COLUMN district TEXT NOT NULL DEFAULT ''",
+            );
+          }
+        }
+        if (oldVersion < 13) {
+          final columns = await db.rawQuery('PRAGMA table_info(listings)');
+          final names = columns.map((column) => column['name']).toSet();
+          if (!names.contains('subcategory')) {
+            await db.execute(
+              "ALTER TABLE listings ADD COLUMN subcategory TEXT NOT NULL DEFAULT ''",
             );
           }
         }
@@ -123,6 +133,13 @@ class LocalDatabase {
             UPDATE listings
             SET currency = CASE WHEN countryCode = 'SA' THEN 'SAR' ELSE 'YER' END
             WHERE currency NOT IN ('YER', 'SAR')
+          """);
+        }
+        if (oldVersion < 12) {
+          await db.execute("""
+            UPDATE listings
+            SET currency = CASE WHEN countryCode = 'SA' THEN 'SAR' ELSE 'YER' END
+            WHERE currency NOT IN ('YER', 'SAR', 'USD')
           """);
         }
         if (oldVersion < 7) {

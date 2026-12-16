@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shop/constants/categories.dart';
 import 'package:shop/constants/locations.dart';
 import 'package:shop/models/listing_model.dart';
 import 'package:shop/route/route_constants.dart';
@@ -8,6 +8,14 @@ import 'package:shop/screens/onbording/views/onbording_screnn.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('Yemeni category tree has ten sections with subcategories', () {
+    expect(marketCategories, hasLength(10));
+    expect(
+        marketCategories.every((category) => category.subcategories.isNotEmpty),
+        isTrue);
+    expect(canonicalMarketCategory('هواتف'), 'موبايل وتابلت');
+  });
+
   test('location data covers Yemen and all administrative districts', () {
     expect(marketCountries, hasLength(1));
     expect(marketCountries.single.code, 'YE');

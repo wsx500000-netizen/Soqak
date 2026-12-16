@@ -19,6 +19,7 @@ create table if not exists public.listings (
     check (country_code in ('YE', 'SA')),
   city text not null default '',
   district text not null default '',
+  subcategory text not null default '',
   price bigint not null check (price >= 0),
   currency text not null default 'YER'
     check (currency in ('YER', 'SAR', 'USD')),
@@ -51,6 +52,8 @@ alter table public.listings
   add column if not exists city text not null default '';
 alter table public.listings
   add column if not exists district text not null default '';
+alter table public.listings
+  add column if not exists subcategory text not null default '';
 alter table public.listings
   add column if not exists currency text not null default 'YER'
     check (currency in ('YER', 'SAR', 'USD'));
@@ -144,7 +147,23 @@ create table if not exists public.messages (
     on delete cascade,
   sender_id uuid not null references public.profiles (id) on delete cascade,
   body text not null check (char_length(btrim(body)) between 1 and 2000),
+  message_type text not null default 'user'
+    check (message_type in ('user', 'system')),
   created_at timestamptz not null default now()
+);
+alter table public.messages
+  add column if not exists message_type text not null default 'user';
+alter table public.messages
+  drop constraint if exists messages_message_type_check;
+alter table public.messages
+  add constraint messages_message_type_check
+  check (message_type in ('user', 'system'));
+
+create table if not exists public.seller_phone_reveals (
+  listing_id text not null references public.listings (id) on delete cascade,
+  buyer_id uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (listing_id, buyer_id)
 );
 
 create table if not exists public.support_messages (
@@ -196,6 +215,12 @@ create index if not exists listings_country_city_district_status_idx
 create index if not exists seller_reviews_seller_created_idx
   on public.seller_reviews (seller_id, created_at desc);
 
+drop function if exists public.search_listings(
+  text, text, text, text, bigint, bigint, text
+);
+drop function if exists public.search_listings(
+  text, text, text, text, bigint, bigint, text, text, text
+);
 create or replace function public.search_listings(
   search_text text default null,
   target_country_code text default null,
@@ -203,7 +228,10 @@ create or replace function public.search_listings(
   target_category text default null,
   min_price bigint default null,
   max_price bigint default null,
-  target_condition text default null
+  target_condition text default null,
+  target_district text default null,
+  target_currency text default null,
+  target_subcategory text default null
 )
 returns setof public.listings
 language sql
@@ -220,9 +248,41 @@ as $$
     )
     and (target_country_code is null or l.country_code = target_country_code)
     and (target_city is null or l.city = target_city)
+    and (target_district is null or l.district = target_district)
+    and (target_currency is null or l.currency = target_currency)
     and (
       target_category is null
       or l.category = target_category
+      or l.subcategory = target_category
+      or (
+        target_category = 'سيارات ومركبات'
+        and l.category in ('السيارات', 'سيارات')
+      )
+      or (
+        target_category in ('عقارات للبيع', 'عقارات للإيجار')
+        and l.category = 'العقارات'
+      )
+      or (target_category = 'موبايل وتابلت' and l.category = 'هواتف')
+      or (
+        target_category = 'لابتوب وكمبيوتر'
+        and l.category = 'أجهزة كمبيوتر'
+      )
+      or (
+        target_category = 'إلكترونيات وشاشات'
+        and l.category in ('الإلكترونيات', 'الكترونيات')
+      )
+      or (
+        target_category = 'منزل وحديقة'
+        and l.category in ('الأثاث والديكور', 'اثاث')
+      )
+      or (
+        target_category = 'موضة وأطفال'
+        and l.category = 'الموضة والجمال'
+      )
+      or (
+        target_category = 'وظائف وخدمات'
+        and l.category in ('الوظائف', 'الخدمات')
+      )
       or (
         target_category in ('الإلكترونيات', 'الكترونيات')
         and l.category in ('هواتف', 'أجهزة كمبيوتر', 'الإلكترونيات', 'الكترونيات')
@@ -232,6 +292,7 @@ as $$
         and l.category in ('الأثاث والديكور', 'اثاث', 'أثاث')
       )
     )
+    and (target_subcategory is null or l.subcategory = target_subcategory)
     and (min_price is null or l.price >= min_price)
     and (max_price is null or l.price <= max_price)
     and (target_condition is null or l.condition = target_condition)
@@ -355,6 +416,7 @@ alter table public.cart_items enable row level security;
 alter table public.addresses enable row level security;
 alter table public.conversations enable row level security;
 alter table public.messages enable row level security;
+alter table public.seller_phone_reveals enable row level security;
 alter table public.support_messages enable row level security;
 alter table public.reports enable row level security;
 alter table public.seller_reviews enable row level security;
@@ -369,6 +431,7 @@ grant select, insert, update, delete on public.cart_items to authenticated;
 grant select, insert, update, delete on public.addresses to authenticated;
 grant select on public.conversations to authenticated;
 grant select, insert on public.messages to authenticated;
+revoke all on public.seller_phone_reveals from public, anon, authenticated;
 grant select, insert on public.support_messages to authenticated;
 grant select, insert on public.reports to authenticated;
 grant select on public.seller_reviews to anon, authenticated;
@@ -527,6 +590,7 @@ create policy "Participants send conversation messages"
   on public.messages for insert to authenticated
   with check (
     sender_id = (select auth.uid())
+    and message_type = 'user'
     and (select public.is_active_user())
     and exists (
       select 1
@@ -637,6 +701,74 @@ begin
 end;
 $$;
 
+create or replace function public.reveal_seller_phone(
+  target_listing_id text
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := (select auth.uid());
+  target_seller_id uuid;
+  target_listing_title text;
+  target_buyer_name text;
+  target_conversation_id uuid;
+begin
+  if current_user_id is null or not public.is_active_user() then
+    raise exception 'Active sign-in required';
+  end if;
+
+  select l.created_by, l.title
+  into target_seller_id, target_listing_title
+  from public.listings l
+  where l.id = target_listing_id
+    and l.status = 'approved';
+
+  if target_seller_id is null then
+    raise exception 'Approved listing not found';
+  end if;
+  if target_seller_id = current_user_id then
+    raise exception 'Cannot reveal your own listing phone';
+  end if;
+
+  insert into public.seller_phone_reveals (listing_id, buyer_id)
+  values (target_listing_id, current_user_id)
+  on conflict (listing_id, buyer_id) do nothing;
+  if not found then
+    return;
+  end if;
+
+  select coalesce(
+    nullif(btrim(p.full_name), ''),
+    nullif(split_part(p.email, '@', 1), ''),
+    'مشتري'
+  )
+  into target_buyer_name
+  from public.profiles p
+  where p.id = current_user_id;
+
+  target_conversation_id :=
+    public.get_or_create_conversation(target_listing_id);
+
+  insert into public.messages (
+    conversation_id,
+    sender_id,
+    body,
+    message_type
+  )
+  values (
+    target_conversation_id,
+    current_user_id,
+    'قام ' || left(coalesce(target_buyer_name, 'مشتري'), 100)
+      || ' بإظهار رقم هاتفك للتواصل بخصوص إعلان: '
+      || left(target_listing_title, 500),
+    'system'
+  );
+end;
+$$;
+
 create or replace function public.set_profile_active(
   target_user_id uuid,
   active boolean
@@ -732,6 +864,7 @@ revoke all on function public.moderate_listing(text, text) from public;
 revoke all on function public.set_listing_featured(text, boolean) from public;
 revoke all on function public.set_report_status(uuid, text) from public;
 revoke all on function public.get_or_create_conversation(text) from public;
+revoke all on function public.reveal_seller_phone(text) from public;
 grant execute on function public.set_profile_active(uuid, boolean) to authenticated;
 grant execute on function public.moderate_listing(text, text) to authenticated;
 grant execute on function public.set_listing_featured(text, boolean)
@@ -740,8 +873,9 @@ grant execute on function public.set_report_status(uuid, text)
   to authenticated;
 grant execute on function public.get_or_create_conversation(text)
   to authenticated;
+grant execute on function public.reveal_seller_phone(text) to authenticated;
 grant execute on function public.search_listings(
-  text, text, text, text, bigint, bigint, text
+  text, text, text, text, bigint, bigint, text, text, text, text
 ) to anon, authenticated;
 grant execute on function public.get_public_seller_profile(uuid)
   to anon, authenticated;

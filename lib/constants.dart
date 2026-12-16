@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:form_field_validator/form_field_validator.dart';
 
+import 'constants/categories.dart';
+
 // Just for demo
 const productDemoImg1 = "https://i.imgur.com/CGCyp1d.png";
 const productDemoImg2 = "https://i.imgur.com/AkzWQuJ.png";
@@ -19,19 +21,8 @@ const arabicFontFamily = "Cairo";
 const Color primaryColor = Color(0xFF0D6E52);
 const Color accentColor = Color(0xFFF59E0B);
 const Color appBackgroundColor = Color(0xFFF8FAFC);
-const List<String> listingCategories = [
-  'السيارات',
-  'العقارات',
-  'الإلكترونيات',
-  'هواتف',
-  'أجهزة كمبيوتر',
-  'الأثاث والديكور',
-  'الموضة والجمال',
-  'الحيوانات',
-  'الوظائف',
-  'الخدمات',
-  'ساعات',
-];
+final listingCategories =
+    marketCategories.map((category) => category.name).toList(growable: false);
 
 const MaterialColor primaryMaterialColor = MaterialColor(
   0xFF0D6E52,

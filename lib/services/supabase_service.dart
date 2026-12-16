@@ -316,11 +316,24 @@ class SupabaseService {
     });
   }
 
+  static Future<void> revealSellerPhone(String listingId) async {
+    if (currentUser == null) {
+      throw StateError('Sign in before revealing a seller phone number.');
+    }
+    await client.rpc(
+      'reveal_seller_phone',
+      params: {'target_listing_id': listingId},
+    );
+  }
+
   static Future<List<ListingModel>> loadListings({
     String? query,
     String? category,
     String? countryCode,
     String? city,
+    String? district,
+    String? currency,
+    String? subcategory,
     String? condition,
     int? minPrice,
     int? maxPrice,
@@ -331,6 +344,9 @@ class SupabaseService {
         'search_text': query?.trim().isEmpty == true ? null : query?.trim(),
         'target_country_code': countryCode,
         'target_city': city,
+        'target_district': district,
+        'target_currency': currency,
+        'target_subcategory': subcategory,
         'target_category': category,
         'min_price': minPrice,
         'max_price': maxPrice,
@@ -375,6 +391,7 @@ class SupabaseService {
       'country_code': listing.countryCode,
       'city': listing.city.isEmpty ? listing.location : listing.city,
       'district': listing.district,
+      'subcategory': listing.subcategory,
       'price': listing.price,
       'currency': listing.currency,
       'condition': listing.condition,
@@ -402,6 +419,7 @@ class SupabaseService {
           'country_code': listing.countryCode,
           'city': listing.city.isEmpty ? listing.location : listing.city,
           'district': listing.district,
+          'subcategory': listing.subcategory,
           'price': listing.price,
           'currency': listing.currency,
           'condition': listing.condition,
@@ -657,6 +675,7 @@ class SupabaseService {
             ? row['location'] as String? ?? ''
             : row['city'] as String,
         district: row['district'] as String? ?? '',
+        subcategory: row['subcategory'] as String? ?? '',
         price: (row['price'] as num).toInt(),
         currency: row['currency'] as String? ?? 'YER',
         condition: row['condition'] as String? ?? 'used',

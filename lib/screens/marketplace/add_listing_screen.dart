@@ -9,6 +9,7 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
 import '../../constants.dart';
+import '../../constants/categories.dart';
 import '../../constants/locations.dart';
 import '../../models/listing_model.dart';
 import '../../route/route_constants.dart';
@@ -33,7 +34,8 @@ class _AddListingScreenState extends State<AddListingScreen> {
   final _phone = TextEditingController();
   final _whatsapp = TextEditingController();
   final _description = TextEditingController();
-  String _category = 'هواتف';
+  String _category = 'موبايل وتابلت';
+  String _subcategory = '';
   String _city = 'صنعاء';
   String _district = '';
   String _countryCode = 'YE';
@@ -59,7 +61,13 @@ class _AddListingScreenState extends State<AddListingScreen> {
       listing.whatsappNumber,
     );
     _description.text = listing.description;
-    _category = listing.category;
+    _category = listingCategories.contains(listing.category)
+        ? listing.category
+        : canonicalMarketCategory(listing.category);
+    final category = marketCategoryByName(_category);
+    _subcategory = category?.subcategories.contains(listing.subcategory) == true
+        ? listing.subcategory
+        : '';
     _countryCode = 'YE';
     final country = marketCountryByCode(_countryCode);
     _city = country.cities.contains(listing.city) ? listing.city : 'صنعاء';
@@ -207,9 +215,9 @@ class _AddListingScreenState extends State<AddListingScreen> {
                       setState(() => _isPickingImage = true);
                       try {
                         final files = await ImagePicker().pickMultiImage(
-                          imageQuality: 78,
-                          maxWidth: 1600,
-                          maxHeight: 1600,
+                          imageQuality: 70,
+                          maxWidth: 1280,
+                          maxHeight: 1280,
                         );
                         if (!mounted) return;
                         final available = files.take(remaining).toList();
@@ -359,16 +367,45 @@ class _AddListingScreenState extends State<AddListingScreen> {
             DropdownButtonFormField<String>(
               value: _category,
               decoration: const InputDecoration(labelText: 'القسم'),
-              items: listingCategories
-                  .map(
-                    (category) => DropdownMenuItem(
-                      value: category,
-                      child: Text(category),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (value) =>
-                  setState(() => _category = value ?? _category),
+              items: [
+                if (!listingCategories.contains(_category))
+                  DropdownMenuItem(
+                    value: _category,
+                    child: Text(_category),
+                  ),
+                ...listingCategories.map(
+                  (category) => DropdownMenuItem(
+                    value: category,
+                    child: Text(category),
+                  ),
+                ),
+              ],
+              onChanged: (value) => setState(() {
+                _category = value ?? _category;
+                _subcategory = '';
+              }),
+            ),
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              value: _subcategory,
+              decoration: const InputDecoration(
+                labelText: 'القسم الفرعي (اختياري)',
+              ),
+              items: [
+                const DropdownMenuItem(
+                  value: '',
+                  child: Text('بدون تحديد'),
+                ),
+                ...(marketCategoryByName(_category)?.subcategories ??
+                        const <String>[])
+                    .map(
+                  (subcategory) => DropdownMenuItem(
+                    value: subcategory,
+                    child: Text(subcategory),
+                  ),
+                ),
+              ],
+              onChanged: (value) => setState(() => _subcategory = value ?? ''),
             ),
             const SizedBox(height: 16),
             InputDecorator(
@@ -522,14 +559,6 @@ class _AddListingScreenState extends State<AddListingScreen> {
                 labelText: 'تفاصيل الإعلان',
                 alignLabelWithHint: true,
               ),
-              validator: (value) {
-                final text = value?.trim() ?? '';
-                if (text.isEmpty) return 'أضف تفاصيل الإعلان';
-                if (text.length < 20) {
-                  return 'اكتب وصفاً أوضح (20 حرفاً على الأقل)';
-                }
-                return null;
-              },
             ),
             const SizedBox(height: 24),
             ElevatedButton(
@@ -593,6 +622,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
                               'listing-${DateTime.now().microsecondsSinceEpoch}',
                           title: _title.text.trim(),
                           category: _category,
+                          subcategory: _subcategory,
                           location: _location.text.trim().isEmpty
                               ? (_district.isEmpty ? _city : _district)
                               : _location.text.trim(),

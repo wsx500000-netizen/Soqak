@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shop/components/skleton/skelton.dart';
 import 'package:shop/components/network_image_with_loader.dart';
 import 'package:shop/constants.dart';
+import 'package:shop/constants/categories.dart';
 import 'package:shop/constants/locations.dart';
 import 'package:shop/models/listing_model.dart';
 import 'package:shop/route/route_constants.dart';
@@ -74,15 +75,20 @@ class _HomeScreenState extends State<HomeScreen> {
         return b.createdAt.compareTo(a.createdAt);
       });
     }
-    final categories = [
-      (listingCategories[0], Icons.directions_car_filled_outlined),
-      (listingCategories[1], Icons.home_work_outlined),
-      (listingCategories[3], Icons.phone_android_outlined),
-      (listingCategories[5], Icons.weekend_outlined),
-      (listingCategories[2], Icons.devices_outlined),
-    ];
-
     return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'home-add-listing',
+        backgroundColor: accentColor,
+        foregroundColor: const Color(0xFF211600),
+        elevation: 5,
+        onPressed: () => Navigator.pushNamed(context, addListingScreenRoute),
+        icon: const Icon(Icons.camera_alt_rounded),
+        label: const Text(
+          'أضف إعلان',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+      ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       body: RefreshIndicator(
         onRefresh: state.refreshListings,
         color: primaryColor,
@@ -117,56 +123,60 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: 104,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: defaultPadding,
-                  ),
-                  children: [
-                    for (final category in categories)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 10),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => Navigator.pushNamed(
-                            context,
-                            searchScreenRoute,
-                            arguments: {
-                              'category': category.$1,
-                              'countryCode': _selectedCountryCode,
-                            },
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              sliver: SliverGrid(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 4,
+                  mainAxisSpacing: 9,
+                  crossAxisSpacing: 9,
+                  childAspectRatio: 0.9,
+                ),
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    final category = marketCategories[index];
+                    return Material(
+                      color: category.color.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(16),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => Navigator.pushNamed(
+                          context,
+                          searchScreenRoute,
+                          arguments: {
+                            'category': category.name,
+                            'countryCode': _selectedCountryCode,
+                          },
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 8,
                           ),
-                          child: SizedBox(
-                            width: 76,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  width: 58,
-                                  height: 58,
-                                  decoration: BoxDecoration(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .surfaceContainerHighest,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(category.$2, color: primaryColor),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(category.icon,
+                                  color: category.color, size: 27),
+                              const SizedBox(height: 5),
+                              Text(
+                                category.name,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  height: 1.15,
+                                  fontWeight: FontWeight.w700,
                                 ),
-                                const SizedBox(height: 5),
-                                Text(
-                                  category.$1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 11),
-                                ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                  ],
+                    );
+                  },
+                  childCount: marketCategories.length,
                 ),
               ),
             ),

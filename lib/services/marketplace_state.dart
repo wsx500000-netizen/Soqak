@@ -157,6 +157,7 @@ class MarketplaceState extends ChangeNotifier {
         'countryCode': listing.countryCode,
         'city': listing.city.isEmpty ? listing.location : listing.city,
         'district': listing.district,
+        'subcategory': listing.subcategory,
         'price': listing.price,
         'currency': listing.currency,
         'condition': listing.condition,
@@ -196,6 +197,7 @@ class MarketplaceState extends ChangeNotifier {
           ? row['location'] as String? ?? ''
           : row['city'] as String,
       district: row['district'] as String? ?? '',
+      subcategory: row['subcategory'] as String? ?? '',
       price: row['price'] as int,
       currency: row['currency'] as String? ?? 'YER',
       condition: row['condition'] as String? ?? 'used',

@@ -480,6 +480,7 @@ class _ChatScreenState extends State<ChatScreen> {
           messages,
           (message) => message['sender_id'] == SupabaseService.currentUser?.id,
           (message) => message['body'] as String,
+          isSystem: (message) => message['message_type'] == 'system',
         );
       },
     );
@@ -494,8 +495,9 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget _messageList(
     List<Map<String, dynamic>> messages,
     bool Function(Map<String, dynamic>) isMine,
-    String Function(Map<String, dynamic>) bodyOf,
-  ) {
+    String Function(Map<String, dynamic>) bodyOf, {
+    bool Function(Map<String, dynamic>)? isSystem,
+  }) {
     if (messages.isEmpty) {
       return const Center(child: Text('ابدأ المحادثة بإرسال رسالة.'));
     }
@@ -507,26 +509,37 @@ class _ChatScreenState extends State<ChatScreen> {
       itemBuilder: (context, index) {
         final message = messages[messages.length - index - 1];
         final mine = isMine(message);
+        final system = isSystem?.call(message) ?? false;
         final createdAt = message['created_at'] ?? message['createdAt'];
         final timeLabel = _formatMessageTime(createdAt);
         return Align(
-          alignment: mine
-              ? AlignmentDirectional.centerEnd
-              : AlignmentDirectional.centerStart,
+          alignment: system
+              ? Alignment.center
+              : mine
+                  ? AlignmentDirectional.centerEnd
+                  : AlignmentDirectional.centerStart,
           child: Container(
             constraints: const BoxConstraints(maxWidth: 300),
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
             decoration: BoxDecoration(
-              color: mine ? primaryColor : colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.only(
-                topLeft: const Radius.circular(16),
-                topRight: const Radius.circular(16),
-                bottomLeft:
-                    mine ? const Radius.circular(16) : const Radius.circular(4),
-                bottomRight:
-                    mine ? const Radius.circular(4) : const Radius.circular(16),
-              ),
+              color: system
+                  ? const Color(0xFFFFF3CD)
+                  : mine
+                      ? primaryColor
+                      : colorScheme.surfaceContainerHighest,
+              borderRadius: system
+                  ? BorderRadius.circular(14)
+                  : BorderRadius.only(
+                      topLeft: const Radius.circular(16),
+                      topRight: const Radius.circular(16),
+                      bottomLeft: mine
+                          ? const Radius.circular(16)
+                          : const Radius.circular(4),
+                      bottomRight: mine
+                          ? const Radius.circular(4)
+                          : const Radius.circular(16),
+                    ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -536,8 +549,13 @@ class _ChatScreenState extends State<ChatScreen> {
                   bodyOf(message),
                   textAlign: TextAlign.start,
                   style: TextStyle(
-                    color: mine ? Colors.white : colorScheme.onSurface,
+                    color: system
+                        ? const Color(0xFF704B00)
+                        : mine
+                            ? Colors.white
+                            : colorScheme.onSurface,
                     height: 1.45,
+                    fontSize: system ? 12 : 14,
                   ),
                 ),
                 if (timeLabel.isNotEmpty) ...[
@@ -545,9 +563,11 @@ class _ChatScreenState extends State<ChatScreen> {
                   Text(
                     timeLabel,
                     style: TextStyle(
-                      color: mine
-                          ? const Color(0xCCFFFFFF)
-                          : colorScheme.onSurfaceVariant,
+                      color: system
+                          ? const Color(0xFF9A6B00)
+                          : mine
+                              ? const Color(0xCCFFFFFF)
+                              : colorScheme.onSurfaceVariant,
                       fontSize: 10,
                     ),
                   ),
