@@ -48,3 +48,4 @@ const String addListingScreenRoute = "add_listing";
 const String myListingsScreenRoute = "my_listings";
 const String paidServicesScreenRoute = "paid_services";
 const String supportChatScreenRoute = "support_chat";
+const String privacyTermsScreenRoute = "privacy_terms";

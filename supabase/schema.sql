@@ -1198,6 +1198,27 @@ create trigger listings_notify_status_update
   after update of status on public.listings
   for each row execute function public.notify_listing_status_update();
 
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := (select auth.uid());
+begin
+  if current_user_id is null or not public.is_active_user() then
+    raise exception 'Active sign-in required';
+  end if;
+
+  delete from public.profiles
+  where id = current_user_id;
+
+  delete from auth.users
+  where id = current_user_id;
+end;
+$$;
+
 create or replace function public.get_or_create_conversation(
   target_listing_id text
 )
@@ -1415,6 +1436,7 @@ revoke all on function public.moderate_listing(text, text) from public;
 revoke all on function public.set_listing_featured(text, boolean) from public;
 revoke all on function public.set_report_status(uuid, text) from public;
 revoke all on function public.get_or_create_conversation(text) from public;
+revoke all on function public.delete_my_account() from public;
 revoke all on function public.reveal_seller_phone(text) from public;
 revoke all on function public.get_my_conversations() from public;
 revoke all on function public.toggle_conversation_favorite(uuid) from public;
@@ -1429,6 +1451,7 @@ grant execute on function public.set_report_status(uuid, text)
   to authenticated;
 grant execute on function public.get_or_create_conversation(text)
   to authenticated;
+grant execute on function public.delete_my_account() to authenticated;
 grant execute on function public.reveal_seller_phone(text) to authenticated;
 grant execute on function public.get_my_conversations() to authenticated;
 grant execute on function public.toggle_conversation_favorite(uuid)
@@ -1731,8 +1754,7 @@ insert into public.service_catalog
 values
   ('listing-boost-7', 'تمييز إعلان لمدة 7 أيام', 'ظهور أعلى في نتائج البحث والتصفح', 19.00, 'SAR', 'listing_boost', 7),
   ('listing-boost-30', 'تمييز إعلان لمدة 30 يوماً', 'أعلى ظهور وحالة مميزة لمدة شهر', 49.00, 'SAR', 'listing_boost', 30),
-  ('seller-verified', 'شارة بائع موثوق', 'تحقق هوية البائعين والخدمات', 29.00, 'SAR', 'verification', 365),
-  ('seller-pro-month', 'باقة البائع الاحترافية', 'إعلانات إضافية وأدوات إدارة وتحليلات شهرية', 79.00, 'SAR', 'subscription', 30)
+  ('seller-verified', 'شارة بائع موثوق لمدة سنة', 'شارة توثيق للبائع لمدة سنة كاملة', 29.00, 'SAR', 'verification', 365)
 on conflict (id) do update set
   title = excluded.title,
   description = excluded.description,
@@ -1741,6 +1763,9 @@ on conflict (id) do update set
   kind = excluded.kind,
   duration_days = excluded.duration_days,
   is_active = true;
+update public.service_catalog
+set is_active = false
+where id = 'seller-pro-month';
 
 create or replace function public.create_service_payment(
   target_service_id text,

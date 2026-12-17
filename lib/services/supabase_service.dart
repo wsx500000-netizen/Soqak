@@ -54,6 +54,12 @@ class SupabaseService {
     await client.auth.signOut();
   }
 
+  static Future<void> deleteMyAccount() async {
+    if (!isConfigured) throw StateError('Supabase is not configured.');
+    if (currentUser == null) throw StateError('Sign in before deleting account.');
+    await client.rpc('delete_my_account');
+  }
+
   static Future<bool> signIn(String email, String password) async {
     final response = await client.auth.signInWithPassword(
       email: email.trim(),

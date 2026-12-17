@@ -274,6 +274,16 @@ class LocalDatabase {
     return true;
   }
 
+  Future<void> deleteLocalAccount() async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete('chats');
+      await txn.delete('favorites');
+      await txn.delete('listings', where: 'isMine = 1');
+      await txn.delete('users');
+    });
+  }
+
   Future<bool> authenticateLocalUser(String email, String password) async {
     final db = await database;
     final rows = await db.query(

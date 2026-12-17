@@ -88,6 +88,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Navigator.pushNamed(context, paidServicesScreenRoute);
             },
           ),
+          ProfileMenuListTile(
+            text: "الشروط وسياسة الخصوصية",
+            svgSrc: "assets/icons/Help.svg",
+            press: () {
+              Navigator.pushNamed(context, privacyTermsScreenRoute);
+            },
+          ),
           const SizedBox(height: defaultPadding),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: defaultPadding),
@@ -206,6 +213,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(height: defaultPadding),
 
+          ListTile(
+            leading: const Icon(Icons.delete_forever_outlined, color: errorColor),
+            title: const Text(
+              'حذف الحساب والبيانات',
+              style: TextStyle(color: errorColor),
+            ),
+            subtitle: const Text(
+              'يحذف حسابك والإعلانات والمحادثات المرتبط بها.',
+            ),
+            onTap: () => _confirmDeleteAccount(context),
+          ),
+          const SizedBox(height: defaultPadding),
+
           // Log Out
           ListTile(
             onTap: () async {
@@ -255,6 +275,51 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+Future<void> _confirmDeleteAccount(BuildContext context) async {
+  final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: const Text('حذف الحساب نهائياً؟'),
+          content: const Text(
+            'سيتم حذف حسابك والإعلانات والمحادثات المرتبط بها. لا يمكن التراجع عن هذا الإجراء.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: errorColor),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('حذف الحساب'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+  if (!confirmed || !context.mounted) return;
+  try {
+    if (SupabaseService.isConfigured) {
+      await SupabaseService.deleteMyAccount();
+    } else {
+      await LocalDatabase.instance.deleteLocalAccount();
+    }
+    if (!context.mounted) return;
+    Navigator.pushNamedAndRemoveUntil(
+      context,
+      logInScreenRoute,
+      (route) => false,
+    );
+  } catch (_) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('تعذر حذف الحساب حالياً. حاول مجددًا أو تواصل مع الدعم.'),
       ),
     );
   }

@@ -116,27 +116,9 @@ Route<dynamic> generateRoute(RouteSettings settings) {
         builder: (context) => const PasswordRecoveryScreen(),
       );
     case termsOfServicesScreenRoute:
+    case privacyTermsScreenRoute:
       return MaterialPageRoute(
-        builder: (context) => const _PolicyScreen(
-          title: 'الشروط وسياسة الخصوصية',
-          sections: [
-            _PolicySection(
-              title: 'الشروط',
-              body:
-                  'استخدم السوق للإعلانات المشروعة فقط، وتأكد من صحة معلومات الإعلان وصورته وألا ينتهك حقوق الآخرين.',
-            ),
-            _PolicySection(
-              title: 'الخصوصية',
-              body:
-                  'يتم استخدام بيانات الحساب ومعاملاتك لتشغيل التطبيق فقط. لا تتم مشاركة بيانات الدفع مع البائع ولا يجب إرسال كلمات المرور أو مفاتيح السر عبر المحادثات.',
-            ),
-            _PolicySection(
-              title: 'السلامة',
-              body:
-                  'حافظ على خصوصية بياناتك، التزم بالمعاينة الآمنة، وتحقق من المنتج قبل الدفع. الإعلانات تخضع للمراجعة وقد تُوقف عند مخالفة القواعد.',
-            ),
-          ],
-        ),
+        builder: (context) => const PrivacyTermsScreen(),
       );
     // case verificationMethodScreenRoute:
     //   return MaterialPageRoute(
@@ -347,7 +329,6 @@ Route<dynamic> generateRoute(RouteSettings settings) {
       );
   }
 }
-
 class _SimpleInfoScreen extends StatelessWidget {
   const _SimpleInfoScreen({
     required this.title,
@@ -375,50 +356,6 @@ class _SimpleInfoScreen extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _PolicySection {
-  const _PolicySection({required this.title, required this.body});
-
-  final String title;
-  final String body;
-}
-
-class _PolicyScreen extends StatelessWidget {
-  const _PolicyScreen({required this.title, required this.sections});
-
-  final String title;
-  final List<_PolicySection> sections;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          for (final section in sections)
-            Card(
-              margin: const EdgeInsets.only(bottom: 12),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      section.title,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(section.body),
-                  ],
-                ),
-              ),
-            ),
-        ],
       ),
     );
   }
