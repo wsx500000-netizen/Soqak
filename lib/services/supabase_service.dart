@@ -173,11 +173,121 @@ class SupabaseService {
   static Future<List<Map<String, dynamic>>> loadConversations() async {
     final user = currentUser;
     if (user == null) return [];
+    final rows = await client.rpc('get_my_conversations');
+    return (rows as List)
+        .map((row) => Map<String, dynamic>.from(row as Map))
+        .toList();
+  }
+
+  static Future<List<Map<String, dynamic>>> loadAnnouncements() async {
     final rows = await client
-        .from('conversations')
-        .select('id,listing_id,buyer_id,seller_id,created_at,listings(title)')
-        .order('created_at', ascending: false);
+        .from('system_announcements')
+        .select('id,title,body,published_at')
+        .eq('is_active', true)
+        .order('published_at', ascending: false)
+        .limit(20);
     return rows.cast<Map<String, dynamic>>();
+  }
+
+  static Future<List<Map<String, dynamic>>> loadNotifications() async {
+    final user = currentUser;
+    if (user == null) return [];
+    final rows = await client
+        .from('user_notifications')
+        .select()
+        .eq('user_id', user.id)
+        .order('created_at', ascending: false)
+        .limit(100);
+    return rows.cast<Map<String, dynamic>>();
+  }
+
+  static Future<int> unreadConversationCount() async {
+    final conversations = await loadConversations();
+    return conversations.fold<int>(
+      0,
+      (total, conversation) =>
+          total + (conversation['unread_count'] as num? ?? 0).toInt(),
+    );
+  }
+
+  static Future<bool> toggleConversationFavorite(
+    String conversationId,
+  ) async {
+    final response = await client.rpc(
+      'toggle_conversation_favorite',
+      params: {'target_conversation_id': conversationId},
+    );
+    return response == true;
+  }
+
+  static Future<void> hideConversation(String conversationId) async {
+    await client.rpc(
+      'hide_conversation',
+      params: {'target_conversation_id': conversationId},
+    );
+  }
+
+  static Future<void> markConversationRead(String conversationId) async {
+    await client.rpc(
+      'mark_conversation_read',
+      params: {'target_conversation_id': conversationId},
+    );
+  }
+
+  static Future<void> reportAndBlockConversation({
+    required String conversationId,
+    required String reason,
+    String details = '',
+  }) async {
+    await client.rpc(
+      'report_and_block_conversation',
+      params: {
+        'target_conversation_id': conversationId,
+        'target_reason': reason,
+        'target_details': details,
+      },
+    );
+  }
+
+  static Future<Map<String, bool>> loadMyChatPreferences() async {
+    final user = currentUser;
+    if (user == null) return {};
+    final row = await client
+        .from('user_preferences')
+        .select(
+          'chat_notifications,phone_reveal_notifications,listing_updates,show_online_status',
+        )
+        .eq('user_id', user.id)
+        .maybeSingle();
+    if (row == null) return {};
+    return {
+      'chat_notifications': row['chat_notifications'] as bool? ?? true,
+      'phone_reveal_notifications':
+          row['phone_reveal_notifications'] as bool? ?? true,
+      'listing_updates': row['listing_updates'] as bool? ?? true,
+      'show_online_status': row['show_online_status'] as bool? ?? true,
+    };
+  }
+
+  static Future<void> saveMyChatPreferences(
+    Map<String, bool> preferences,
+  ) async {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in before saving preferences.');
+    await client.from('user_preferences').upsert({
+      'user_id': user.id,
+      ...preferences,
+    });
+  }
+
+  static Future<void> markNotificationsRead() async {
+    final user = currentUser;
+    if (user == null) return;
+    await client
+        .from('user_notifications')
+        .update({'read_at': DateTime.now().toUtc().toIso8601String()})
+        .eq('user_id', user.id)
+        .isFilter('read_at', null);
   }
 
   static Future<List<ListingModel>> loadSellerListings(String sellerId) async {
@@ -313,6 +423,63 @@ class SupabaseService {
       'conversation_id': conversationId,
       'sender_id': user.id,
       'body': body.trim(),
+    });
+  }
+
+  static Future<String> uploadChatImage({
+    required String conversationId,
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in before uploading chat images.');
+    if (bytes.isEmpty) throw ArgumentError('Chat image cannot be empty.');
+    if (bytes.lengthInBytes > 10 * 1024 * 1024) {
+      throw ArgumentError('Chat image must be smaller than 10 MB.');
+    }
+    final extension = fileName.contains('.')
+        ? fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase()
+        : 'jpg';
+    final safeExtension =
+        const {'jpg', 'jpeg', 'png', 'webp'}.contains(extension)
+            ? extension
+            : 'jpg';
+    final objectPath =
+        '${user.id}/$conversationId/${DateTime.now().microsecondsSinceEpoch}.$safeExtension';
+    await client.storage.from('chat-images').uploadBinary(
+          objectPath,
+          bytes,
+          fileOptions: FileOptions(
+            upsert: false,
+            contentType: safeExtension == 'png'
+                ? 'image/png'
+                : safeExtension == 'webp'
+                    ? 'image/webp'
+                    : 'image/jpeg',
+          ),
+        );
+    return objectPath;
+  }
+
+  static Future<String> signedChatImageUrl(String objectPath) async {
+    final url = await client.storage
+        .from('chat-images')
+        .createSignedUrl(objectPath, 60 * 60);
+    return url;
+  }
+
+  static Future<void> sendChatImage({
+    required String conversationId,
+    required String objectPath,
+  }) async {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in before sending chat images.');
+    await client.from('messages').insert({
+      'conversation_id': conversationId,
+      'sender_id': user.id,
+      'body': 'صورة',
+      'message_type': 'image',
+      'image_path': objectPath,
     });
   }
 

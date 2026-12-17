@@ -136,9 +136,70 @@ create table if not exists public.conversations (
   listing_id text not null references public.listings (id) on delete cascade,
   buyer_id uuid not null references public.profiles (id) on delete cascade,
   seller_id uuid not null references public.profiles (id) on delete cascade,
+  is_favorite boolean not null default false,
+  unread_count integer not null default 0 check (unread_count >= 0),
+  last_message text not null default '',
+  updated_at timestamptz not null default now(),
   created_at timestamptz not null default now(),
   unique (listing_id, buyer_id),
   check (buyer_id <> seller_id)
+);
+alter table public.conversations
+  add column if not exists is_favorite boolean not null default false;
+alter table public.conversations
+  add column if not exists unread_count integer not null default 0;
+alter table public.conversations
+  add column if not exists last_message text not null default '';
+alter table public.conversations
+  add column if not exists updated_at timestamptz not null default now();
+
+create table if not exists public.conversation_settings (
+  conversation_id uuid not null references public.conversations (id)
+    on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  is_favorite boolean not null default false,
+  unread_count integer not null default 0 check (unread_count >= 0),
+  last_read_at timestamptz not null default now(),
+  hidden_at timestamptz,
+  primary key (conversation_id, user_id)
+);
+
+create table if not exists public.blocked_users (
+  blocker_id uuid not null references public.profiles (id) on delete cascade,
+  blocked_id uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (blocker_id, blocked_id),
+  check (blocker_id <> blocked_id)
+);
+
+create table if not exists public.system_announcements (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  body text not null,
+  is_active boolean not null default true,
+  published_at timestamptz not null default now()
+);
+
+create table if not exists public.user_notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  notification_type text not null
+    check (notification_type in ('new_message', 'phone_reveal', 'listing_update')),
+  title text not null,
+  body text not null,
+  conversation_id uuid references public.conversations (id) on delete cascade,
+  listing_id text references public.listings (id) on delete cascade,
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.user_preferences (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  chat_notifications boolean not null default true,
+  phone_reveal_notifications boolean not null default true,
+  listing_updates boolean not null default true,
+  show_online_status boolean not null default true,
+  updated_at timestamptz not null default now()
 );
 
 create table if not exists public.messages (
@@ -146,18 +207,31 @@ create table if not exists public.messages (
   conversation_id uuid not null references public.conversations (id)
     on delete cascade,
   sender_id uuid not null references public.profiles (id) on delete cascade,
-  body text not null check (char_length(btrim(body)) between 1 and 2000),
+  body text not null default '',
   message_type text not null default 'user'
-    check (message_type in ('user', 'system')),
+    check (message_type in ('user', 'image', 'system')),
+  image_path text,
   created_at timestamptz not null default now()
 );
 alter table public.messages
+  alter column body set default '';
+alter table public.messages
+  drop constraint if exists messages_body_check;
+alter table public.messages
   add column if not exists message_type text not null default 'user';
+alter table public.messages
+  add column if not exists image_path text;
 alter table public.messages
   drop constraint if exists messages_message_type_check;
 alter table public.messages
   add constraint messages_message_type_check
-  check (message_type in ('user', 'system'));
+  check (message_type in ('user', 'image', 'system'));
+alter table public.messages
+  add constraint messages_body_check
+  check (
+    (message_type = 'image' and image_path is not null)
+    or (message_type <> 'image' and char_length(btrim(body)) between 1 and 2000)
+  );
 
 create table if not exists public.seller_phone_reveals (
   listing_id text not null references public.listings (id) on delete cascade,
@@ -177,6 +251,7 @@ create table if not exists public.support_messages (
 create table if not exists public.reports (
   id uuid primary key default gen_random_uuid(),
   listing_id text not null references public.listings (id) on delete cascade,
+  conversation_id uuid references public.conversations (id) on delete set null,
   reporter_id uuid not null references public.profiles (id) on delete cascade,
   reason text not null check (char_length(btrim(reason)) between 2 and 120),
   details text not null default '',
@@ -184,6 +259,9 @@ create table if not exists public.reports (
     check (status in ('open', 'reviewed', 'dismissed')),
   created_at timestamptz not null default now()
 );
+alter table public.reports
+  add column if not exists conversation_id uuid
+    references public.conversations (id) on delete set null;
 
 create table if not exists public.seller_reviews (
   id uuid primary key default gen_random_uuid(),
@@ -206,6 +284,10 @@ create index if not exists conversations_participants_created_idx
   on public.conversations (buyer_id, seller_id, created_at desc);
 create index if not exists messages_conversation_created_idx
   on public.messages (conversation_id, created_at);
+create index if not exists user_notifications_user_created_idx
+  on public.user_notifications (user_id, created_at desc);
+create index if not exists conversation_settings_inbox_idx
+  on public.conversation_settings (user_id, hidden_at, is_favorite);
 create index if not exists support_messages_user_created_idx
   on public.support_messages (user_id, created_at);
 create index if not exists reports_status_created_idx
@@ -415,6 +497,11 @@ alter table public.favorites enable row level security;
 alter table public.cart_items enable row level security;
 alter table public.addresses enable row level security;
 alter table public.conversations enable row level security;
+alter table public.conversation_settings enable row level security;
+alter table public.blocked_users enable row level security;
+alter table public.system_announcements enable row level security;
+alter table public.user_notifications enable row level security;
+alter table public.user_preferences enable row level security;
 alter table public.messages enable row level security;
 alter table public.seller_phone_reveals enable row level security;
 alter table public.support_messages enable row level security;
@@ -431,6 +518,13 @@ grant select, insert, update, delete on public.cart_items to authenticated;
 grant select, insert, update, delete on public.addresses to authenticated;
 grant select on public.conversations to authenticated;
 grant select, insert on public.messages to authenticated;
+grant select on public.conversation_settings to authenticated;
+grant select on public.blocked_users to authenticated;
+grant select on public.system_announcements to anon, authenticated;
+grant insert, update, delete on public.system_announcements to authenticated;
+grant select on public.user_notifications to authenticated;
+grant update (read_at) on public.user_notifications to authenticated;
+grant select, insert, update on public.user_preferences to authenticated;
 revoke all on public.seller_phone_reveals from public, anon, authenticated;
 grant select, insert on public.support_messages to authenticated;
 grant select, insert on public.reports to authenticated;
@@ -570,6 +664,52 @@ create policy "Participants read conversations"
     and (select public.is_active_user())
   );
 
+drop policy if exists "Users read their conversation settings"
+  on public.conversation_settings;
+create policy "Users read their conversation settings"
+  on public.conversation_settings for select to authenticated
+  using (user_id = (select auth.uid()));
+
+drop policy if exists "Users read their own blocks" on public.blocked_users;
+create policy "Users read their own blocks"
+  on public.blocked_users for select to authenticated
+  using (blocker_id = (select auth.uid()));
+
+drop policy if exists "Public read active system announcements"
+  on public.system_announcements;
+create policy "Public read active system announcements"
+  on public.system_announcements for select to anon, authenticated
+  using (is_active);
+
+drop policy if exists "Staff manage system announcements"
+  on public.system_announcements;
+create policy "Staff manage system announcements"
+  on public.system_announcements for all to authenticated
+  using ((select public.has_staff_role()))
+  with check ((select public.has_staff_role()));
+
+drop policy if exists "Users read own notifications"
+  on public.user_notifications;
+create policy "Users read own notifications"
+  on public.user_notifications for select to authenticated
+  using (
+    user_id = (select auth.uid())
+    and (select public.is_active_user())
+  );
+
+drop policy if exists "Users mark own notifications read"
+  on public.user_notifications;
+create policy "Users mark own notifications read"
+  on public.user_notifications for update to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+drop policy if exists "Users manage own preferences" on public.user_preferences;
+create policy "Users manage own preferences"
+  on public.user_preferences for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
 drop policy if exists "Participants read conversation messages"
   on public.messages;
 create policy "Participants read conversation messages"
@@ -580,6 +720,12 @@ create policy "Participants read conversation messages"
       from public.conversations c
       where c.id = conversation_id
         and (select auth.uid()) in (c.buyer_id, c.seller_id)
+        and not exists (
+          select 1
+          from public.blocked_users b
+          where (b.blocker_id = c.buyer_id and b.blocked_id = c.seller_id)
+             or (b.blocker_id = c.seller_id and b.blocked_id = c.buyer_id)
+        )
     )
     and (select public.is_active_user())
   );
@@ -590,13 +736,25 @@ create policy "Participants send conversation messages"
   on public.messages for insert to authenticated
   with check (
     sender_id = (select auth.uid())
-    and message_type = 'user'
+    and message_type in ('user', 'image')
+    and (select public.is_active_user()      and not exists (
+        select 1
+        from public.blocked_users b
+        where (b.blocker_id = c.buyer_id and b.blocked_id = c.seller_id)
+           or (b.blocker_id = c.seller_id and b.blocked_id = c.buyer_id)
+      )
     and (select public.is_active_user())
     and exists (
       select 1
       from public.conversations c
       where c.id = conversation_id
         and (select auth.uid()) in (c.buyer_id, c.seller_id)
+        and not exists (
+          select 1
+          from public.blocked_users b
+          where (b.blocker_id = c.buyer_id and b.blocked_id = c.seller_id)
+             or (b.blocker_id = c.seller_id and b.blocked_id = c.buyer_id)
+        )
     )
   );
 
@@ -661,6 +819,351 @@ create policy "Users review other sellers"
     )
   );
 
+create or replace function public.get_my_conversations()
+returns table (
+  conversation_id uuid,
+  listing_id text,
+  buyer_id uuid,
+  seller_id uuid,
+  listing_title text,
+  listing_image_url text,
+  other_user_id uuid,
+  other_user_name text,
+  other_avatar_url text,
+  other_is_verified boolean,
+  last_message text,
+  last_message_type text,
+  last_message_at timestamptz,
+  unread_count integer,
+  is_favorite boolean,
+  is_selling boolean
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select
+    c.id,
+    c.listing_id,
+    c.buyer_id,
+    c.seller_id,
+    l.title,
+    l.image_url,
+    other_profile.id,
+    coalesce(
+      nullif(btrim(other_profile.full_name), ''),
+      nullif(split_part(other_profile.email, '@', 1), ''),
+      'مستخدم سوقك'
+    ),
+    coalesce(other_profile.avatar_url, ''),
+    coalesce(other_profile.is_verified, false),
+    coalesce(latest_message.body, c.last_message, ''),
+    coalesce(latest_message.message_type, 'user'),
+    coalesce(latest_message.created_at, c.updated_at),
+    coalesce(settings.unread_count, 0),
+    coalesce(settings.is_favorite, false),
+    c.seller_id = (select auth.uid())
+  from public.conversations c
+  join public.listings l on l.id = c.listing_id
+  join public.profiles other_profile
+    on other_profile.id = case
+      when c.buyer_id = (select auth.uid()) then c.seller_id
+      else c.buyer_id
+    end
+  left join public.conversation_settings settings
+    on settings.conversation_id = c.id
+   and settings.user_id = (select auth.uid())
+  left join lateral (
+    select m.body, m.message_type, m.created_at
+    from public.messages m
+    where m.conversation_id = c.id
+    order by m.created_at desc
+    limit 1
+  ) latest_message on true
+  where (select auth.uid()) in (c.buyer_id, c.seller_id)
+    and (select public.is_active_user())
+    and coalesce(settings.hidden_at, null) is null
+    and not exists (
+      select 1
+      from public.blocked_users b
+      where (b.blocker_id = c.buyer_id and b.blocked_id = c.seller_id)
+         or (b.blocker_id = c.seller_id and b.blocked_id = c.buyer_id)
+    )
+  order by coalesce(latest_message.created_at, c.updated_at) desc;
+$$;
+
+create or replace function public.toggle_conversation_favorite(
+  target_conversation_id uuid
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := (select auth.uid());
+  favorite_state boolean;
+begin
+  if current_user_id is null or not public.is_active_user() then
+    raise exception 'Active sign-in required';
+  end if;
+  if not exists (
+    select 1 from public.conversations c
+    where c.id = target_conversation_id
+      and current_user_id in (c.buyer_id, c.seller_id)
+  ) then
+    raise exception 'Conversation not found';
+  end if;
+
+  insert into public.conversation_settings (conversation_id, user_id)
+  values (target_conversation_id, current_user_id)
+  on conflict (conversation_id, user_id) do nothing;
+  update public.conversation_settings s
+  set is_favorite = not s.is_favorite
+  where s.conversation_id = target_conversation_id
+    and s.user_id = current_user_id
+  returning s.is_favorite into favorite_state;
+
+  update public.conversations c
+  set is_favorite = favorite_state
+  where c.id = target_conversation_id;
+  return favorite_state;
+end;
+$$;
+
+create or replace function public.hide_conversation(
+  target_conversation_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := (select auth.uid());
+begin
+  if current_user_id is null or not public.is_active_user() then
+    raise exception 'Active sign-in required';
+  end if;
+  if not exists (
+    select 1 from public.conversations c
+    where c.id = target_conversation_id
+      and current_user_id in (c.buyer_id, c.seller_id)
+  ) then
+    raise exception 'Conversation not found';
+  end if;
+  insert into public.conversation_settings (
+    conversation_id, user_id, hidden_at
+  )
+  values (target_conversation_id, current_user_id, now())
+  on conflict (conversation_id, user_id)
+  do update set hidden_at = excluded.hidden_at;
+end;
+$$;
+
+create or replace function public.mark_conversation_read(
+  target_conversation_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := (select auth.uid());
+begin
+  if current_user_id is null or not public.is_active_user() then
+    raise exception 'Active sign-in required';
+  end if;
+  if not exists (
+    select 1 from public.conversations c
+    where c.id = target_conversation_id
+      and current_user_id in (c.buyer_id, c.seller_id)
+  ) then
+    raise exception 'Conversation not found';
+  end if;
+  insert into public.conversation_settings (
+    conversation_id, user_id, unread_count, last_read_at
+  )
+  values (target_conversation_id, current_user_id, 0, now())
+  on conflict (conversation_id, user_id)
+  do update set unread_count = 0, last_read_at = excluded.last_read_at;
+  update public.conversations c
+  set unread_count = (
+    select coalesce(sum(s.unread_count), 0)::integer
+    from public.conversation_settings s
+    where s.conversation_id = target_conversation_id
+  )
+  where c.id = target_conversation_id;
+end;
+$$;
+
+create or replace function public.report_and_block_conversation(
+  target_conversation_id uuid,
+  target_reason text,
+  target_details text default ''
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := (select auth.uid());
+  other_user_id uuid;
+  target_listing_id text;
+begin
+  if current_user_id is null or not public.is_active_user() then
+    raise exception 'Active sign-in required';
+  end if;
+  if char_length(btrim(target_reason)) not between 2 and 120 then
+    raise exception 'Report reason must contain 2 to 120 characters';
+  end if;
+  select c.listing_id,
+         case when c.buyer_id = current_user_id then c.seller_id
+              else c.buyer_id end
+  into target_listing_id, other_user_id
+  from public.conversations c
+  where c.id = target_conversation_id
+    and current_user_id in (c.buyer_id, c.seller_id);
+  if other_user_id is null then
+    raise exception 'Conversation not found';
+  end if;
+
+  insert into public.blocked_users (blocker_id, blocked_id)
+  values (current_user_id, other_user_id)
+  on conflict (blocker_id, blocked_id) do nothing;
+  insert into public.reports (
+    listing_id, conversation_id, reporter_id, reason, details
+  )
+  values (
+    target_listing_id, target_conversation_id, current_user_id,
+    btrim(target_reason), left(btrim(coalesce(target_details, '')), 2000)
+  );
+end;
+$$;
+
+create or replace function public.notify_conversation_message()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  target_conversation public.conversations%rowtype;
+  recipient_id uuid;
+  notification_kind text;
+  notification_title text;
+  notification_body text;
+  should_notify boolean;
+begin
+  select c.* into target_conversation
+  from public.conversations c
+  where c.id = new.conversation_id;
+  if target_conversation.id is null then
+    return new;
+  end if;
+  recipient_id := case
+    when new.sender_id = target_conversation.buyer_id
+      then target_conversation.seller_id
+    else target_conversation.buyer_id
+  end;
+  notification_kind := case
+    when new.message_type = 'system'
+      and new.body ilike '%إظهار رقم هاتف%'
+      then 'phone_reveal'
+    else 'new_message'
+  end;
+  notification_title := case
+    when notification_kind = 'phone_reveal' then 'إظهار رقم الهاتف'
+    else 'رسالة جديدة'
+  end;
+  notification_body := case
+    when new.message_type = 'image' then 'أرسل صورة'
+    else left(new.body, 500)
+  end;
+
+  insert into public.conversation_settings (
+    conversation_id, user_id, unread_count
+  )
+  values (new.conversation_id, recipient_id, 1)
+  on conflict (conversation_id, user_id)
+  do update set unread_count =
+    public.conversation_settings.unread_count + 1;
+
+  update public.conversations c
+  set last_message = notification_body,
+      updated_at = new.created_at,
+      unread_count = (
+        select coalesce(sum(s.unread_count), 0)::integer
+        from public.conversation_settings s
+        where s.conversation_id = new.conversation_id
+      )
+  where c.id = new.conversation_id;
+
+  select case
+    when notification_kind = 'phone_reveal'
+      then coalesce(p.phone_reveal_notifications, true)
+    else coalesce(p.chat_notifications, true)
+  end
+  into should_notify
+  from public.user_preferences p
+  where p.user_id = recipient_id;
+  if should_notify is distinct from false then
+    insert into public.user_notifications (
+      user_id, notification_type, title, body, conversation_id, listing_id
+    )
+    values (
+      recipient_id, notification_kind, notification_title,
+      notification_body, new.conversation_id, target_conversation.listing_id
+    );
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists messages_notify_conversation_activity
+  on public.messages;
+create trigger messages_notify_conversation_activity
+  after insert on public.messages
+  for each row execute function public.notify_conversation_message();
+
+create or replace function public.notify_listing_status_update()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.status is distinct from old.status then
+    insert into public.user_notifications (
+      user_id, notification_type, title, body, listing_id
+    )
+    select new.created_by, 'listing_update', 'تحديث الإعلان',
+      'تم تحديث حالة إعلانك «' || left(new.title, 300) || '» إلى '
+      || case new.status
+        when 'approved' then 'مقبول'
+        when 'rejected' then 'مرفوض'
+        when 'sold' then 'تم البيع'
+        else 'قيد المراجعة'
+      end,
+      new.id
+    where coalesce((
+      select p.listing_updates
+      from public.user_preferences p
+      where p.user_id = new.created_by
+    ), true);
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists listings_notify_status_update on public.listings;
+create trigger listings_notify_status_update
+  after update of status on public.listings
+  for each row execute function public.notify_listing_status_update();
+
 create or replace function public.get_or_create_conversation(
   target_listing_id text
 )
@@ -690,12 +1193,26 @@ begin
   if target_seller_id = current_user_id then
     raise exception 'Cannot message your own listing';
   end if;
+  if exists (
+    select 1
+    from public.blocked_users b
+    where (b.blocker_id = current_user_id and b.blocked_id = target_seller_id)
+       or (b.blocker_id = target_seller_id and b.blocked_id = current_user_id)
+  ) then
+    raise exception 'Messaging is unavailable for this user';
+  end if;
 
   insert into public.conversations (listing_id, buyer_id, seller_id)
   values (target_listing_id, current_user_id, target_seller_id)
   on conflict (listing_id, buyer_id)
     do update set buyer_id = excluded.buyer_id
   returning id into conversation_id;
+
+  insert into public.conversation_settings (conversation_id, user_id)
+  values
+    (conversation_id, current_user_id),
+    (conversation_id, target_seller_id)
+  on conflict (conversation_id, user_id) do nothing;
 
   return conversation_id;
 end;
@@ -865,6 +1382,11 @@ revoke all on function public.set_listing_featured(text, boolean) from public;
 revoke all on function public.set_report_status(uuid, text) from public;
 revoke all on function public.get_or_create_conversation(text) from public;
 revoke all on function public.reveal_seller_phone(text) from public;
+revoke all on function public.get_my_conversations() from public;
+revoke all on function public.toggle_conversation_favorite(uuid) from public;
+revoke all on function public.hide_conversation(uuid) from public;
+revoke all on function public.mark_conversation_read(uuid) from public;
+revoke all on function public.report_and_block_conversation(uuid, text, text) from public;
 grant execute on function public.set_profile_active(uuid, boolean) to authenticated;
 grant execute on function public.moderate_listing(text, text) to authenticated;
 grant execute on function public.set_listing_featured(text, boolean)
@@ -874,6 +1396,13 @@ grant execute on function public.set_report_status(uuid, text)
 grant execute on function public.get_or_create_conversation(text)
   to authenticated;
 grant execute on function public.reveal_seller_phone(text) to authenticated;
+grant execute on function public.get_my_conversations() to authenticated;
+grant execute on function public.toggle_conversation_favorite(uuid)
+  to authenticated;
+grant execute on function public.hide_conversation(uuid) to authenticated;
+grant execute on function public.mark_conversation_read(uuid) to authenticated;
+grant execute on function public.report_and_block_conversation(uuid, text, text)
+  to authenticated;
 grant execute on function public.search_listings(
   text, text, text, text, bigint, bigint, text, text, text, text
 ) to anon, authenticated;
@@ -901,12 +1430,85 @@ begin
   ) then
     alter publication supabase_realtime add table public.support_messages;
   end if;
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'conversations'
+  ) then
+    alter publication supabase_realtime add table public.conversations;
+  end if;
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'user_notifications'
+  ) then
+    alter publication supabase_realtime add table public.user_notifications;
+  end if;
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'system_announcements'
+  ) then
+    alter publication supabase_realtime add table public.system_announcements;
+  end if;
 end;
 $$;
 
 insert into storage.buckets (id, name, public)
 values ('listing-images', 'listing-images', true)
 on conflict (id) do nothing;
+
+insert into storage.buckets (id, name, public)
+values ('chat-images', 'chat-images', false)
+on conflict (id) do update set public = false;
+
+drop policy if exists "Conversation participants upload chat images"
+  on storage.objects;
+create policy "Conversation participants upload chat images"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'chat-images'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+    and exists (
+      select 1 from public.conversations c
+      where c.id::text = (storage.foldername(name))[2]
+        and (select auth.uid()) in (c.buyer_id, c.seller_id)
+        and not exists (
+          select 1
+          from public.blocked_users b
+          where (b.blocker_id = c.buyer_id and b.blocked_id = c.seller_id)
+             or (b.blocker_id = c.seller_id and b.blocked_id = c.buyer_id)
+        )
+    )
+    and (select public.is_active_user())
+  );
+
+drop policy if exists "Conversation participants read chat images"
+  on storage.objects;
+create policy "Conversation participants read chat images"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'chat-images'
+    and exists (
+      select 1 from public.conversations c
+      where c.id::text = (storage.foldername(name))[2]
+        and (select auth.uid()) in (c.buyer_id, c.seller_id)
+    )
+  );
+
+drop policy if exists "Owners delete chat images" on storage.objects;
+create policy "Owners delete chat images"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'chat-images'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
 
 drop policy if exists "Authenticated users upload listing images"
   on storage.objects;
