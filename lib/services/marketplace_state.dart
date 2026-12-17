@@ -25,15 +25,29 @@ class MarketplaceState extends ChangeNotifier {
     final generation = ++_loadGeneration;
     try {
       if (SupabaseService.isConfigured) {
+        final db = await LocalDatabase.instance.database;
+        final cachedRows = await db.query(
+          'listings',
+          where: "status = 'approved'",
+          orderBy: 'isFeatured DESC',
+          limit: 60,
+        );
+        if (cachedRows.isNotEmpty && generation == _loadGeneration) {
+          listings
+            ..clear()
+            ..addAll(cachedRows.map((row) => _listingFromRow(row)));
+          isLoading = false;
+          notifyListeners();
+        }
         final cloudListings = await SupabaseService.loadListings();
         final cloudMyListings = await SupabaseService.loadMyListings();
-        final db = await LocalDatabase.instance.database;
         await _loadUserPreferences(db);
         if (generation != _loadGeneration) return;
         listings.clear();
         myListings.clear();
         listings.addAll(cloudListings);
         myListings.addAll(cloudMyListings);
+        await _cacheApprovedListings(db, cloudListings);
         loadError = null;
         return;
       }
@@ -92,9 +106,7 @@ class MarketplaceState extends ChangeNotifier {
     final localFavorites = (await db.query('favorites'))
         .map((row) => row['listingId'] as String)
         .toSet();
-    await SupabaseService.mergeLocalPreferences(
-      favoriteIds: localFavorites,
-    );
+    await SupabaseService.mergeLocalPreferences(favoriteIds: localFavorites);
     final remoteFavorites = await SupabaseService.loadFavorites();
     if (SupabaseService.currentUser?.id != user.id) return;
 
@@ -109,73 +121,10 @@ class MarketplaceState extends ChangeNotifier {
     favoriteIds
       ..clear()
       ..addAll(favoriteRows.map((row) => row['listingId'] as String));
-
   }
 
   Future<void> _seedDatabase(Database db) async {
     final demoListings = [
-      ListingModel(
-        id: 'demo-phone',
-        title: 'آيفون بحالة ممتازة',
-        category: 'هواتف',
-        location: 'الرياض',
-        countryCode: 'SA',
-        city: 'الرياض',
-        currency: 'SAR',
-        price: 3200,
-        imageUrl: 'assets/screens/Product detail.png',
-        description: 'جهاز مختبر ونظيف مع علبة الشاحن، الاستخدام خفيف.',
-        isFeatured: true,
-      ),
-      ListingModel(
-        id: 'demo-car',
-        title: 'تويوتا موديل حديث',
-        category: 'السيارات',
-        location: 'جدة',
-        countryCode: 'SA',
-        city: 'جدة',
-        currency: 'SAR',
-        price: 98000,
-        imageUrl: 'assets/screens/Cart_2.png',
-        description: 'سيارة بحالة جيدة، صيانة دورية وكل الأوراق مكتملة.',
-        isFeatured: true,
-      ),
-      ListingModel(
-        id: 'demo-apartment',
-        title: 'شقة مؤثثة للإيجار',
-        category: 'العقارات',
-        location: 'الدمام',
-        countryCode: 'SA',
-        city: 'الدمام',
-        currency: 'SAR',
-        price: 28000,
-        imageUrl: 'assets/screens/Addresses.png',
-        description: 'شقة واسعة قرب الخدمات، عقد سنوي ودعم من البائع.',
-      ),
-      ListingModel(
-        id: 'demo-laptop',
-        title: 'لابتوب للعمل والدراسة',
-        category: 'الإلكترونيات',
-        location: 'مكة',
-        countryCode: 'SA',
-        city: 'مكة المكرمة',
-        currency: 'SAR',
-        price: 2700,
-        imageUrl: 'assets/screens/SEARCH_1.png',
-        description: 'أداء قوي للاستخدام اليومي مع ضمان وملحقات أصلية.',
-      ),
-      ListingModel(
-        id: 'demo-sofa',
-        title: 'طقم جلسة جديد',
-        category: 'اثاث',
-        location: 'الرياض',
-        countryCode: 'SA',
-        city: 'الرياض',
-        currency: 'SAR',
-        price: 1850,
-        imageUrl: 'assets/screens/Cart_1.png',
-        description: 'جلسة نظيفة وفاخرة، قابل للتفاوض عند المعاينة.',
-      ),
       ListingModel(
         id: 'demo-yemen-car',
         title: 'سيارة عائلية للبيع',
@@ -197,8 +146,10 @@ class MarketplaceState extends ChangeNotifier {
     });
   }
 
-  Future<List<ListingModel>> _readListings(DatabaseExecutor db,
-      {bool mineOnly = false}) async {
+  Future<List<ListingModel>> _readListings(
+    DatabaseExecutor db, {
+    bool mineOnly = false,
+  }) async {
     final rows = await db.query(
       'listings',
       where: mineOnly ? 'isMine = 1' : "status = 'approved'",
@@ -207,8 +158,11 @@ class MarketplaceState extends ChangeNotifier {
     return rows.map((row) => _listingFromRow(row)).toList();
   }
 
-  Map<String, Object?> _listingRow(ListingModel listing,
-          {required bool isMine, String status = 'approved'}) =>
+  Map<String, Object?> _listingRow(
+    ListingModel listing, {
+    required bool isMine,
+    String status = 'approved',
+  }) =>
       {
         'id': listing.id,
         'title': listing.title,
@@ -216,6 +170,8 @@ class MarketplaceState extends ChangeNotifier {
         'location': listing.location,
         'countryCode': listing.countryCode,
         'city': listing.city.isEmpty ? listing.location : listing.city,
+        'district': listing.district,
+        'subcategory': listing.subcategory,
         'price': listing.price,
         'currency': listing.currency,
         'condition': listing.condition,
@@ -254,6 +210,8 @@ class MarketplaceState extends ChangeNotifier {
       city: (row['city'] as String? ?? '').isEmpty
           ? row['location'] as String? ?? ''
           : row['city'] as String,
+      district: row['district'] as String? ?? '',
+      subcategory: row['subcategory'] as String? ?? '',
       price: row['price'] as int,
       currency: row['currency'] as String? ?? 'YER',
       condition: row['condition'] as String? ?? 'used',
@@ -304,7 +262,11 @@ class MarketplaceState extends ChangeNotifier {
   Future<void> _persistFavorite(String id, bool isFavorite) async {
     final db = await LocalDatabase.instance.database;
     if (isFavorite) {
-      await db.insert('favorites', {'listingId': id},
+      await db.insert(
+          'favorites',
+          {
+            'listingId': id,
+          },
           conflictAlgorithm: ConflictAlgorithm.replace);
     } else {
       await db.delete('favorites', where: 'listingId = ?', whereArgs: [id]);
@@ -378,14 +340,39 @@ class MarketplaceState extends ChangeNotifier {
     );
   }
 
+  Future<void> _cacheApprovedListings(
+    Database db,
+    List<ListingModel> listings,
+  ) async {
+    await db.transaction((txn) async {
+      await txn.delete(
+        'listings',
+        where: 'isMine = 0',
+      );
+      for (final listing in listings.take(60)) {
+        await txn.insert(
+          'listings',
+          _listingRow(listing, isMine: false),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
+  }
+
   Future<void> refreshListings() async {
     if (SupabaseService.isConfigured) {
+      final refreshedListings = await SupabaseService.loadListings();
+      final refreshedMyListings = await SupabaseService.loadMyListings();
       listings
         ..clear()
-        ..addAll(await SupabaseService.loadListings());
+        ..addAll(refreshedListings);
       myListings
         ..clear()
-        ..addAll(await SupabaseService.loadMyListings());
+        ..addAll(refreshedMyListings);
+      await _cacheApprovedListings(
+        await LocalDatabase.instance.database,
+        refreshedListings,
+      );
       loadError = null;
       notifyListeners();
       return;
@@ -422,7 +409,6 @@ class MarketplaceState extends ChangeNotifier {
     }
     notifyListeners();
   }
-
 }
 
 class MarketplaceScope extends InheritedNotifier<MarketplaceState> {

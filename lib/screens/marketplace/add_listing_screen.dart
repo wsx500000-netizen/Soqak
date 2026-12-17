@@ -3,11 +3,13 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
 import '../../constants.dart';
+import '../../constants/categories.dart';
 import '../../constants/locations.dart';
 import '../../models/listing_model.dart';
 import '../../route/route_constants.dart';
@@ -32,8 +34,10 @@ class _AddListingScreenState extends State<AddListingScreen> {
   final _phone = TextEditingController();
   final _whatsapp = TextEditingController();
   final _description = TextEditingController();
-  String _category = 'هواتف';
+  String _category = 'موبايل وتابلت';
+  String _subcategory = '';
   String _city = 'صنعاء';
+  String _district = '';
   String _countryCode = 'YE';
   String _currency = 'YER';
   String _condition = 'used';
@@ -52,16 +56,27 @@ class _AddListingScreenState extends State<AddListingScreen> {
     _title.text = listing.title;
     _price.text = listing.price.toString();
     _location.text = listing.location == listing.city ? '' : listing.location;
-    _phone.text = listing.phoneNumber;
-    _whatsapp.text = listing.whatsappNumber;
+    _phone.text = YemenPhoneInputFormatter.localDigits(listing.phoneNumber);
+    _whatsapp.text = YemenPhoneInputFormatter.localDigits(
+      listing.whatsappNumber,
+    );
     _description.text = listing.description;
-    _category = listing.category;
-    _countryCode = listing.countryCode;
+    _category = listingCategories.contains(listing.category)
+        ? listing.category
+        : canonicalMarketCategory(listing.category);
+    final category = marketCategoryByName(_category);
+    _subcategory = category?.subcategories.contains(listing.subcategory) == true
+        ? listing.subcategory
+        : '';
+    _countryCode = 'YE';
     final country = marketCountryByCode(_countryCode);
-    _city = country.cities.contains(listing.city)
-        ? listing.city
-        : country.cities.first;
-    _currency = country.currencyCode;
+    _city = country.cities.contains(listing.city) ? listing.city : 'صنعاء';
+    _district = districtsForGovernorate(_city).contains(listing.district)
+        ? listing.district
+        : '';
+    _currency = marketCurrencies.containsKey(listing.currency)
+        ? listing.currency
+        : 'YER';
     _condition = listing.condition;
     _imageUrl = listing.imageUrl;
     _existingImageUrls.addAll(
@@ -200,13 +215,12 @@ class _AddListingScreenState extends State<AddListingScreen> {
                       setState(() => _isPickingImage = true);
                       try {
                         final files = await ImagePicker().pickMultiImage(
-                          imageQuality: 78,
-                          maxWidth: 1600,
-                          maxHeight: 1600,
+                          imageQuality: 70,
+                          maxWidth: 1280,
+                          maxHeight: 1280,
                         );
                         if (!mounted) return;
-                        final available =
-                            files.take(remaining).toList();
+                        final available = files.take(remaining).toList();
                         final bytes = <Uint8List>[];
                         for (final file in available) {
                           bytes.add(await file.readAsBytes());
@@ -353,55 +367,103 @@ class _AddListingScreenState extends State<AddListingScreen> {
             DropdownButtonFormField<String>(
               value: _category,
               decoration: const InputDecoration(labelText: 'القسم'),
-              items: listingCategories
-                  .map((category) =>
-                      DropdownMenuItem(value: category, child: Text(category)))
-                  .toList(),
-              onChanged: (value) =>
-                  setState(() => _category = value ?? _category),
-            ),
-            const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
-              value: _countryCode,
-              decoration: const InputDecoration(labelText: 'الدولة'),
               items: [
-                for (final country in marketCountries)
+                if (!listingCategories.contains(_category))
                   DropdownMenuItem(
-                    value: country.code,
-                    child: Text(country.name),
+                    value: _category,
+                    child: Text(_category),
                   ),
+                ...listingCategories.map(
+                  (category) => DropdownMenuItem(
+                    value: category,
+                    child: Text(category),
+                  ),
+                ),
               ],
               onChanged: (value) => setState(() {
-                _countryCode = value ?? _countryCode;
-                final country = marketCountryByCode(_countryCode);
-                _currency = country.currencyCode;
-                _city = country.cities.first;
+                _category = value ?? _category;
+                _subcategory = '';
               }),
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
+              value: _subcategory,
+              decoration: const InputDecoration(
+                labelText: 'القسم الفرعي (اختياري)',
+              ),
+              items: [
+                const DropdownMenuItem(
+                  value: '',
+                  child: Text('بدون تحديد'),
+                ),
+                ...(marketCategoryByName(_category)?.subcategories ??
+                        const <String>[])
+                    .map(
+                  (subcategory) => DropdownMenuItem(
+                    value: subcategory,
+                    child: Text(subcategory),
+                  ),
+                ),
+              ],
+              onChanged: (value) => setState(() => _subcategory = value ?? ''),
+            ),
+            const SizedBox(height: 16),
+            InputDecorator(
+              decoration: const InputDecoration(labelText: 'الدولة'),
+              child: Row(
+                children: [
+                  const Icon(Icons.flag_rounded, size: 20),
+                  const SizedBox(width: 10),
+                  Text(marketCountryByCode(_countryCode).name),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
               value: _city,
-              decoration: const InputDecoration(labelText: 'المدينة / المحافظة'),
+              decoration: const InputDecoration(labelText: 'المحافظة'),
               items: marketCountryByCode(_countryCode)
                   .cities
-                  .map((city) =>
-                      DropdownMenuItem(value: city, child: Text(city)))
+                  .map(
+                    (city) => DropdownMenuItem(value: city, child: Text(city)),
+                  )
                   .toList(),
-              onChanged: (value) => setState(() => _city = value ?? _city),
+              onChanged: (value) => setState(() {
+                _city = value ?? _city;
+                _district = '';
+              }),
+            ),
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              value: _district.isEmpty ? null : _district,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'المديرية (اختياري)',
+              ),
+              items: districtsForGovernorate(_city)
+                  .map(
+                    (district) => DropdownMenuItem(
+                      value: district,
+                      child: Text(district, overflow: TextOverflow.ellipsis),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) => setState(() => _district = value ?? ''),
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
               value: _currency,
               decoration: const InputDecoration(labelText: 'العملة'),
-              items: [
-                DropdownMenuItem(
-                  value: marketCountryByCode(_countryCode).currencyCode,
-                  child: Text(
-                    '${marketCountryByCode(_countryCode).currencyLabel} (${marketCountryByCode(_countryCode).currencyCode})',
-                  ),
-                ),
-              ],
-              onChanged: null,
+              items: marketCurrencies.entries
+                  .map(
+                    (currency) => DropdownMenuItem(
+                      value: currency.key,
+                      child: Text('${currency.value} (${currency.key})'),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) =>
+                  setState(() => _currency = value ?? _currency),
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
@@ -420,10 +482,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
               keyboardType: TextInputType.number,
               decoration: InputDecoration(
                 labelText: 'السعر',
-                suffixText: switch (_currency) {
-                  'SAR' => 'ر.س',
-                  _ => 'ر.ي',
-                },
+                suffixText: marketCurrencies[_currency],
               ),
               validator: (value) {
                 final price = int.tryParse(value?.trim() ?? '');
@@ -437,8 +496,9 @@ class _AddListingScreenState extends State<AddListingScreen> {
             TextFormField(
               controller: _location,
               maxLength: 60,
-              decoration:
-                  const InputDecoration(labelText: 'الحي أو المنطقة (اختياري)'),
+              decoration: const InputDecoration(
+                labelText: 'الحي أو المنطقة (اختياري)',
+              ),
             ),
             const SizedBox(height: 16),
             const _FormSectionTitle(
@@ -449,33 +509,43 @@ class _AddListingScreenState extends State<AddListingScreen> {
             TextFormField(
               controller: _phone,
               keyboardType: TextInputType.phone,
-              maxLength: 20,
+              maxLength: 9,
+              inputFormatters: const [YemenPhoneInputFormatter()],
+              textDirection: TextDirection.ltr,
+              textAlign: TextAlign.left,
               decoration: const InputDecoration(
                 labelText: 'رقم الهاتف للتواصل',
-                prefixIcon: Icon(Icons.call_outlined),
+                prefix: Text('🇾🇪 +967  '),
+                hintText: '7XXXXXXXX',
               ),
-              validator: (value) =>
-                  marketCountryByCode(_countryCode).isValidPhone(
-                    value?.trim() ?? '',
-                  )
-                      ? null
-                      : 'أدخل رقمًا يبدأ بـ ${marketCountryByCode(_countryCode).phoneCode}',
+              validator: (value) => marketCountryByCode(_countryCode)
+                      .isValidPhone(
+                YemenPhoneInputFormatter.internationalNumber(
+                  value?.trim() ?? '',
+                ),
+              )
+                  ? null
+                  : 'أدخل رقمًا يبدأ بـ ${marketCountryByCode(_countryCode).phoneCode}',
             ),
             const SizedBox(height: 16),
             TextFormField(
               controller: _whatsapp,
               keyboardType: TextInputType.phone,
-              maxLength: 20,
+              maxLength: 9,
+              inputFormatters: const [YemenPhoneInputFormatter()],
+              textDirection: TextDirection.ltr,
+              textAlign: TextAlign.left,
               decoration: InputDecoration(
                 labelText: 'رقم واتساب (اختياري)',
-                prefixIcon: const Icon(Icons.chat_outlined),
-                helperText:
-                    'يبدأ بـ ${marketCountryByCode(_countryCode).phoneCode}',
+                prefix: const Text('🇾🇪 +967  '),
+                hintText: '7XXXXXXXX',
               ),
               validator: (value) {
                 final number = value?.trim() ?? '';
                 if (number.isEmpty) return null;
-                return marketCountryByCode(_countryCode).isValidPhone(number)
+                return marketCountryByCode(_countryCode).isValidPhone(
+                  YemenPhoneInputFormatter.internationalNumber(number),
+                )
                     ? null
                     : 'أدخل رقمًا يبدأ بـ ${marketCountryByCode(_countryCode).phoneCode}';
               },
@@ -489,14 +559,6 @@ class _AddListingScreenState extends State<AddListingScreen> {
                 labelText: 'تفاصيل الإعلان',
                 alignLabelWithHint: true,
               ),
-              validator: (value) {
-                final text = value?.trim() ?? '';
-                if (text.isEmpty) return 'أضف تفاصيل الإعلان';
-                if (text.length < 20) {
-                  return 'اكتب وصفاً أوضح (20 حرفاً على الأقل)';
-                }
-                return null;
-              },
             ),
             const SizedBox(height: 24),
             ElevatedButton(
@@ -506,10 +568,13 @@ class _AddListingScreenState extends State<AddListingScreen> {
                       if (!_formKey.currentState!.validate()) return;
                       if (SupabaseService.isConfigured &&
                           SupabaseService.currentUser == null) {
-                        Navigator.pushNamed(context, logInScreenRoute,
-                            arguments: <String, Object?>{
-                              'redirectRoute': addListingScreenRoute,
-                            });
+                        Navigator.pushNamed(
+                          context,
+                          logInScreenRoute,
+                          arguments: <String, Object?>{
+                            'redirectRoute': addListingScreenRoute,
+                          },
+                        );
                         return;
                       }
 
@@ -530,10 +595,11 @@ class _AddListingScreenState extends State<AddListingScreen> {
                         for (final image in _pickedImages) {
                           if (SupabaseService.isConfigured) {
                             imageUrls.add(
-                                await SupabaseService.uploadListingImageBytes(
-                              await image.readAsBytes(),
-                              fileName: image.name,
-                            ));
+                              await SupabaseService.uploadListingImageBytes(
+                                await image.readAsBytes(),
+                                fileName: image.name,
+                              ),
+                            );
                           } else if (kIsWeb) {
                             imageUrls.add(
                               'data:image/jpeg;base64,${base64Encode(await image.readAsBytes())}',
@@ -556,18 +622,27 @@ class _AddListingScreenState extends State<AddListingScreen> {
                               'listing-${DateTime.now().microsecondsSinceEpoch}',
                           title: _title.text.trim(),
                           category: _category,
+                          subcategory: _subcategory,
                           location: _location.text.trim().isEmpty
-                              ? _city
+                              ? (_district.isEmpty ? _city : _district)
                               : _location.text.trim(),
                           countryCode: _countryCode,
                           city: _city,
+                          district: _district,
                           price: int.parse(_price.text),
                           currency: _currency,
                           condition: _condition,
-                          phoneNumber: _phone.text.trim(),
+                          phoneNumber:
+                              YemenPhoneInputFormatter.internationalNumber(
+                            _phone.text,
+                          ),
                           whatsappNumber: _whatsapp.text.trim().isEmpty
-                              ? _phone.text.trim()
-                              : _whatsapp.text.trim(),
+                              ? YemenPhoneInputFormatter.internationalNumber(
+                                  _phone.text,
+                                )
+                              : YemenPhoneInputFormatter.internationalNumber(
+                                  _whatsapp.text,
+                                ),
                           description: _description.text.trim(),
                           imageUrl: primaryImage,
                           imageUrls: allImageUrls,
@@ -651,10 +726,7 @@ class _FormSectionTitle extends StatelessWidget {
                     .withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(13),
               ),
-              child: Icon(
-                icon,
-                color: Theme.of(context).colorScheme.primary,
-              ),
+              child: Icon(icon, color: Theme.of(context).colorScheme.primary),
             ),
             const SizedBox(width: 11),
             Expanded(
@@ -663,9 +735,10 @@ class _FormSectionTitle extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w800),
                   ),
                   Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
                 ],

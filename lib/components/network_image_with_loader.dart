@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../constants.dart';
+import '../services/local_database.dart';
 import 'skleton/skelton.dart';
 
 class NetworkImageWithLoader extends StatelessWidget {
@@ -72,6 +73,8 @@ class NetworkImageWithLoader extends StatelessWidget {
                   width: width,
                   height: height,
                   imageUrl: src,
+                  memCacheWidth:
+                      LocalDatabase.dataSaverEnabled ? 320 : null,
                   imageBuilder: (context, imageProvider) => Container(
                     decoration: BoxDecoration(
                       image: DecorationImage(

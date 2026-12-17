@@ -1,6 +1,7 @@
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:crypto/crypto.dart';
+
 import 'dart:convert';
 import 'dart:math';
 
@@ -8,6 +9,7 @@ class LocalDatabase {
   LocalDatabase._();
 
   static final LocalDatabase instance = LocalDatabase._();
+  static bool dataSaverEnabled = false;
   static const demoAdminPassword = 'SoqakDemo!2026';
   static const demoUserEmail = 'buyer@soqak.app';
   static const demoUserPassword = 'SoqakBuyer!2026';
@@ -18,7 +20,7 @@ class LocalDatabase {
     final path = join(await getDatabasesPath(), 'soqak.db');
     _database = await openDatabase(
       path,
-      version: 10,
+      version: 13,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE listings (
@@ -28,6 +30,8 @@ class LocalDatabase {
             location TEXT NOT NULL,
             countryCode TEXT NOT NULL DEFAULT 'YE',
             city TEXT NOT NULL DEFAULT '',
+            district TEXT NOT NULL DEFAULT '',
+            subcategory TEXT NOT NULL DEFAULT '',
             price INTEGER NOT NULL,
             currency TEXT NOT NULL DEFAULT 'YER',
             condition TEXT NOT NULL DEFAULT 'used',
@@ -65,6 +69,24 @@ class LocalDatabase {
         await _createAdminTables(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 11) {
+          final columns = await db.rawQuery('PRAGMA table_info(listings)');
+          final names = columns.map((column) => column['name']).toSet();
+          if (!names.contains('district')) {
+            await db.execute(
+              "ALTER TABLE listings ADD COLUMN district TEXT NOT NULL DEFAULT ''",
+            );
+          }
+        }
+        if (oldVersion < 13) {
+          final columns = await db.rawQuery('PRAGMA table_info(listings)');
+          final names = columns.map((column) => column['name']).toSet();
+          if (!names.contains('subcategory')) {
+            await db.execute(
+              "ALTER TABLE listings ADD COLUMN subcategory TEXT NOT NULL DEFAULT ''",
+            );
+          }
+        }
         if (oldVersion < 9) {
           final columns = await db.rawQuery('PRAGMA table_info(listings)');
           final names = columns.map((column) => column['name']).toSet();
@@ -82,8 +104,9 @@ class LocalDatabase {
               );
             }
           }
-          await db
-              .execute("UPDATE listings SET city = location WHERE city = ''");
+          await db.execute(
+            "UPDATE listings SET city = location WHERE city = ''",
+          );
           await db.execute("""
             UPDATE listings
             SET countryCode = 'SA', currency = 'SAR'
@@ -113,6 +136,13 @@ class LocalDatabase {
             WHERE currency NOT IN ('YER', 'SAR')
           """);
         }
+        if (oldVersion < 12) {
+          await db.execute("""
+            UPDATE listings
+            SET currency = CASE WHEN countryCode = 'SA' THEN 'SAR' ELSE 'YER' END
+            WHERE currency NOT IN ('YER', 'SAR', 'USD')
+          """);
+        }
         if (oldVersion < 7) {
           final columns = await db.rawQuery('PRAGMA table_info(listings)');
           final names = columns.map((column) => column['name']).toSet();
@@ -139,7 +169,8 @@ class LocalDatabase {
         }
         if (oldVersion < 2) {
           await db.execute(
-              "ALTER TABLE listings ADD COLUMN status TEXT NOT NULL DEFAULT 'approved'");
+            "ALTER TABLE listings ADD COLUMN status TEXT NOT NULL DEFAULT 'approved'",
+          );
         }
         await _createAdminTables(db);
         if (oldVersion < 3) {
@@ -147,11 +178,13 @@ class LocalDatabase {
           final names = columns.map((column) => column['name']).toSet();
           if (!names.contains('passwordSalt')) {
             await db.execute(
-                "ALTER TABLE users ADD COLUMN passwordSalt TEXT NOT NULL DEFAULT ''");
+              "ALTER TABLE users ADD COLUMN passwordSalt TEXT NOT NULL DEFAULT ''",
+            );
           }
           if (!names.contains('passwordHash')) {
             await db.execute(
-                "ALTER TABLE users ADD COLUMN passwordHash TEXT NOT NULL DEFAULT ''");
+              "ALTER TABLE users ADD COLUMN passwordHash TEXT NOT NULL DEFAULT ''",
+            );
           }
         }
       },
@@ -241,6 +274,16 @@ class LocalDatabase {
     return true;
   }
 
+  Future<void> deleteLocalAccount() async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete('chats');
+      await txn.delete('favorites');
+      await txn.delete('listings', where: 'isMine = 1');
+      await txn.delete('users');
+    });
+  }
+
   Future<bool> authenticateLocalUser(String email, String password) async {
     final db = await database;
     final rows = await db.query(
@@ -273,16 +316,20 @@ class LocalDatabase {
   Future<void> setSettingBool(String key, bool value) async {
     final db = await database;
     await db.insert(
-      'settings',
-      {'key': key, 'value': value ? '1' : '0'},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+        'settings',
+        {
+          'key': key,
+          'value': value ? '1' : '0',
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<String> _derivePasswordHash(String password, List<int> salt) async {
     final passwordBytes = utf8.encode(password);
-    var block =
-        Hmac(sha256, passwordBytes).convert([...salt, 0, 0, 0, 1]).bytes;
+    var block = Hmac(
+      sha256,
+      passwordBytes,
+    ).convert([...salt, 0, 0, 0, 1]).bytes;
     final result = List<int>.from(block);
     for (var iteration = 1; iteration < 120000; iteration++) {
       block = Hmac(sha256, passwordBytes).convert(block).bytes;

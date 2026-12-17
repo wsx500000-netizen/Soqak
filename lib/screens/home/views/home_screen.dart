@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:shop/components/skleton/skelton.dart';
 import 'package:shop/components/network_image_with_loader.dart';
 import 'package:shop/constants.dart';
+import 'package:shop/constants/categories.dart';
 import 'package:shop/constants/locations.dart';
 import 'package:shop/models/listing_model.dart';
 import 'package:shop/route/route_constants.dart';
 import 'package:shop/services/ad_service.dart';
 import 'package:shop/services/marketplace_state.dart';
+import 'package:shop/services/currency_converter.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -19,7 +21,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedFilter = 0;
-  String _selectedCountryCode = 'ALL';
+  String _selectedCountryCode = 'YE';
   final _heroController = PageController(viewportFraction: 0.94);
   Timer? _heroTimer;
 
@@ -50,9 +52,11 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final state = MarketplaceScope.of(context);
     final visibleListings = state.listings
-        .where((listing) =>
-            _selectedCountryCode == 'ALL' ||
-            listing.countryCode == _selectedCountryCode)
+        .where(
+          (listing) =>
+              _selectedCountryCode == 'ALL' ||
+              listing.countryCode == _selectedCountryCode,
+        )
         .toList();
     switch (_selectedFilter) {
       case 1:
@@ -72,15 +76,20 @@ class _HomeScreenState extends State<HomeScreen> {
         return b.createdAt.compareTo(a.createdAt);
       });
     }
-    final categories = [
-      (listingCategories[0], Icons.directions_car_filled_outlined),
-      (listingCategories[1], Icons.home_work_outlined),
-      (listingCategories[3], Icons.phone_android_outlined),
-      (listingCategories[5], Icons.weekend_outlined),
-      (listingCategories[2], Icons.devices_outlined),
-    ];
-
     return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'home-add-listing',
+        backgroundColor: accentColor,
+        foregroundColor: const Color(0xFF211600),
+        elevation: 5,
+        onPressed: () => Navigator.pushNamed(context, addListingScreenRoute),
+        icon: const Icon(Icons.camera_alt_rounded),
+        label: const Text(
+          'أضف إعلان',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+      ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       body: RefreshIndicator(
         onRefresh: state.refreshListings,
         color: primaryColor,
@@ -96,7 +105,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   children: [
-                    ('ALL', 'الكل'),
                     for (final country in marketCountries)
                       (country.code, country.name),
                   ]
@@ -116,53 +124,60 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: 104,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: defaultPadding),
-                  children: [
-                    for (final category in categories)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 10),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => Navigator.pushNamed(
-                            context,
-                            searchScreenRoute,
-                            arguments: {
-                              'category': category.$1,
-                              'countryCode': _selectedCountryCode,
-                            },
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              sliver: SliverGrid(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 4,
+                  mainAxisSpacing: 9,
+                  crossAxisSpacing: 9,
+                  childAspectRatio: 0.9,
+                ),
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    final category = marketCategories[index];
+                    return Material(
+                      color: category.color.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(16),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => Navigator.pushNamed(
+                          context,
+                          searchScreenRoute,
+                          arguments: {
+                            'category': category.name,
+                            'countryCode': _selectedCountryCode,
+                          },
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 8,
                           ),
-                          child: SizedBox(
-                            width: 76,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  width: 58,
-                                  height: 58,
-                                  decoration: BoxDecoration(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .surfaceContainerHighest,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(category.$2, color: primaryColor),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(category.icon,
+                                  color: category.color, size: 27),
+                              const SizedBox(height: 5),
+                              Text(
+                                category.name,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  height: 1.15,
+                                  fontWeight: FontWeight.w700,
                                 ),
-                                const SizedBox(height: 5),
-                                Text(category.$1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 11)),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                  ],
+                    );
+                  },
+                  childCount: marketCategories.length,
                 ),
               ),
             ),
@@ -195,10 +210,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         _selectedFilter == 3 && _selectedCountryCode == 'ALL'
                             ? 'حدد الدولة لترتيب السعر'
                             : _filters[_selectedFilter],
-                        style:
-                            Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                ),
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
                       ),
                     ),
                     Text(
@@ -233,8 +248,11 @@ class _HomeScreenState extends State<HomeScreen> {
                             padding: EdgeInsets.symmetric(vertical: 48),
                             child: Column(
                               children: [
-                                Icon(Icons.inventory_2_outlined,
-                                    size: 52, color: Colors.grey),
+                                Icon(
+                                  Icons.inventory_2_outlined,
+                                  size: 52,
+                                  color: Colors.grey,
+                                ),
                                 SizedBox(height: 10),
                                 Text('لا توجد إعلانات متاحة حاليًا'),
                               ],
@@ -432,17 +450,16 @@ class _ListingCardState extends State<_ListingCard>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  NetworkImageWithLoader(
-                    listing.imageUrl,
-                    radius: 0,
-                  ),
+                  NetworkImageWithLoader(listing.imageUrl, radius: 0),
                   if (listing.isFeatured)
                     PositionedDirectional(
                       top: 8,
                       start: 8,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFFFF1C2),
                           borderRadius: BorderRadius.circular(20),
@@ -450,8 +467,11 @@ class _ListingCardState extends State<_ListingCard>
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.workspace_premium,
-                                size: 14, color: Color(0xFF9A6B00)),
+                            Icon(
+                              Icons.workspace_premium,
+                              size: 14,
+                              color: Color(0xFF9A6B00),
+                            ),
                             SizedBox(width: 3),
                             Text(
                               'مميز',
@@ -471,7 +491,9 @@ class _ListingCardState extends State<_ListingCard>
                       start: 8,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFE7F8EE),
                           borderRadius: BorderRadius.circular(20),
@@ -491,7 +513,9 @@ class _ListingCardState extends State<_ListingCard>
                     end: 8,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 7, vertical: 4),
+                        horizontal: 7,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.black.withValues(alpha: 0.56),
                         borderRadius: BorderRadius.circular(20),
@@ -499,13 +523,18 @@ class _ListingCardState extends State<_ListingCard>
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.photo_library_outlined,
-                              color: Colors.white, size: 12),
+                          const Icon(
+                            Icons.photo_library_outlined,
+                            color: Colors.white,
+                            size: 12,
+                          ),
                           const SizedBox(width: 3),
                           Text(
                             '${listing.imageUrls.isEmpty ? (listing.imageUrl.isEmpty ? 0 : 1) : listing.imageUrls.length}',
                             style: const TextStyle(
-                                color: Colors.white, fontSize: 10),
+                              color: Colors.white,
+                              fontSize: 10,
+                            ),
                           ),
                         ],
                       ),
@@ -528,8 +557,9 @@ class _ListingCardState extends State<_ListingCard>
                             if (!context.mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content:
-                                    Text('تعذر تحديث المفضلة. حاول مجددًا.'),
+                                content: Text(
+                                  'تعذر تحديث المفضلة. حاول مجددًا.',
+                                ),
                               ),
                             );
                           }
@@ -560,9 +590,10 @@ class _ListingCardState extends State<_ListingCard>
                     listing.formattedPrice,
                     style: const TextStyle(
                       color: primaryColor,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
+                  YemeniCurrencyEstimate(listing: listing),
                   const SizedBox(height: 4),
                   Text(
                     listing.title,
@@ -572,16 +603,21 @@ class _ListingCardState extends State<_ListingCard>
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      const Icon(Icons.location_on_outlined,
-                          size: 14, color: Colors.grey),
+                      const Icon(
+                        Icons.location_on_outlined,
+                        size: 14,
+                        color: Colors.grey,
+                      ),
                       const SizedBox(width: 2),
                       Expanded(
                         child: Text(
                           '${listing.city.isEmpty ? listing.location : listing.city}${listing.location != listing.city && listing.location.isNotEmpty ? ' · ${listing.location}' : ''}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style:
-                              const TextStyle(fontSize: 12, color: Colors.grey),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey,
+                          ),
                         ),
                       ),
                     ],

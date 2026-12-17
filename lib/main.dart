@@ -5,16 +5,16 @@ import 'package:shop/route/router.dart' as router;
 import 'package:shop/services/marketplace_state.dart';
 import 'package:shop/services/ad_service.dart';
 import 'package:shop/services/supabase_service.dart';
+import 'package:shop/services/local_database.dart';
 import 'package:shop/theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SupabaseService.initialize();
   await AdService.initialize();
-  runApp(MarketplaceScope(
-    notifier: MarketplaceState(),
-    child: const MyApp(),
-  ));
+  LocalDatabase.dataSaverEnabled = await LocalDatabase.instance
+      .getSettingBool('data_saver', defaultValue: false);
+  runApp(MarketplaceScope(notifier: MarketplaceState(), child: const MyApp()));
 }
 
 // Thanks for using our template. You are using the free version of the template.
@@ -28,14 +28,14 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      locale: const Locale('ar', 'SA'),
-      supportedLocales: const [Locale('ar', 'SA')],
+      locale: const Locale('ar', 'YE'),
+      supportedLocales: const [Locale('ar', 'YE')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      localeResolutionCallback: (_, __) => const Locale('ar', 'SA'),
+      localeResolutionCallback: (_, __) => const Locale('ar', 'YE'),
       title: 'سوقك',
       builder: (context, child) {
         final state = MarketplaceScope.of(context);
@@ -56,7 +56,9 @@ class MyApp extends StatelessWidget {
                       bottom: false,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
                         child: Row(
                           children: [
                             Expanded(child: Text(state.loadError!)),

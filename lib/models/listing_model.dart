@@ -8,6 +8,8 @@ class ListingModel {
     required this.imageUrl,
     this.countryCode = 'YE',
     this.city = '',
+    this.district = '',
+    this.subcategory = '',
     this.currency = 'YER',
     this.condition = 'used',
     this.phoneNumber = '',
@@ -27,6 +29,8 @@ class ListingModel {
   final int price;
   final String countryCode;
   final String city;
+  final String district;
+  final String subcategory;
   final String currency;
   final String condition;
   final String phoneNumber;
@@ -41,6 +45,7 @@ class ListingModel {
 
   String get currencyLabel => switch (currency) {
         'SAR' => 'ر.س',
+        'USD' => '\$',
         _ => 'ر.ي',
       };
 

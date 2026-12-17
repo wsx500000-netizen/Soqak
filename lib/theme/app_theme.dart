@@ -198,12 +198,14 @@ class AppTheme {
       outlinedButtonTheme: outlinedButtonTheme(),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: accentColor,
-          foregroundColor: const Color(0xFF201500),
+          backgroundColor: primaryColor,
+          foregroundColor: Colors.white,
           disabledBackgroundColor: const Color(0xFFE1E7E6),
           disabledForegroundColor: const Color(0xFF8A9492),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
           minimumSize: const Size(48, 52),
+          elevation: 2,
+          shadowColor: primaryColor.withOpacity(0.16),
           textStyle: const TextStyle(
             fontFamily: arabicFontFamily,
             fontSize: 15,
@@ -211,7 +213,7 @@ class AppTheme {
             height: 1.2,
           ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(defaultBorderRadious + 4),
+            borderRadius: BorderRadius.circular(14),
           ),
         ),
       ),
@@ -248,23 +250,23 @@ class AppTheme {
 
   static ThemeData darkTheme(BuildContext context) {
     const fontFallback = <String>[arabicFontFamily];
-    const background = Color(0xFF0B1420);
-    const surface = Color(0xFF121F2D);
-    const outline = Color(0xFF26384A);
+    const background = Color(0xFF101A17);
+    const surface = Color(0xFF192621);
+    const outline = Color(0xFF2D4039);
     const text = Color(0xFFE7EEF5);
     return ThemeData(
       brightness: Brightness.dark,
       useMaterial3: true,
       fontFamily: arabicFontFamily,
       fontFamilyFallback: fontFallback,
-      primaryColor: const Color(0xFF82B7E3),
+      primaryColor: const Color(0xFF55C49A),
       scaffoldBackgroundColor: background,
       canvasColor: surface,
       dividerColor: outline,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF82B7E3),
+        seedColor: const Color(0xFF55C49A),
         brightness: Brightness.dark,
-        primary: const Color(0xFF82B7E3),
+        primary: const Color(0xFF55C49A),
         secondary: accentColor,
         surface: surface,
         onSurface: text,
@@ -301,21 +303,28 @@ class AppTheme {
       inputDecorationTheme: darkInputDecorationTheme,
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: accentColor,
-          foregroundColor: const Color(0xFF201500),
+          backgroundColor: const Color(0xFF55C49A),
+          foregroundColor: const Color(0xFF08251B),
           minimumSize: const Size(48, 52),
+          elevation: 2,
+          shadowColor: const Color(0xFF55C49A).withOpacity(0.18),
           textStyle: const TextStyle(
             fontFamily: arabicFontFamily,
             fontWeight: FontWeight.w700,
           ),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: accentColor,
-          foregroundColor: const Color(0xFF201500),
+          backgroundColor: const Color(0xFF55C49A),
+          foregroundColor: const Color(0xFF08251B),
+          minimumSize: const Size(double.infinity, 52),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
       ),
       textButtonTheme: textButtonThemeData,

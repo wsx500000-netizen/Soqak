@@ -79,9 +79,22 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
-                              const TextSpan(
-                                text: " وسياسة الخصوصية.",
+                              const TextSpan(text: " و"),
+                              TextSpan(
+                                recognizer: TapGestureRecognizer()
+                                  ..onTap = () {
+                                    Navigator.pushNamed(
+                                      context,
+                                      privacyTermsScreenRoute,
+                                    );
+                                  },
+                                text: "سياسة الخصوصية",
+                                style: const TextStyle(
+                                  color: primaryColor,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
+                              const TextSpan(text: "."),
                             ],
                           ),
                         ),

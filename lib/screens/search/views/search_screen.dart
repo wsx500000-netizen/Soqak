@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shop/components/network_image_with_loader.dart';
 import 'package:shop/constants.dart';
+import 'package:shop/constants/categories.dart';
 import 'package:shop/constants/locations.dart';
 import 'package:shop/models/listing_model.dart';
 import 'package:shop/route/route_constants.dart';
@@ -26,9 +27,12 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   String _query = '';
   late String _category;
+  String _subcategory = 'الكل';
   String _location = 'الكل';
-  String _countryCode = 'ALL';
-  String _priceCurrencyLabel = 'حدد الدولة';
+  String _countryCode = 'YE';
+  String _district = 'الكل';
+  String _currency = 'الكل';
+  String _priceCurrencyLabel = 'حدد العملة';
   String _condition = 'الكل';
   int? _minPrice;
   int? _maxPrice;
@@ -66,6 +70,11 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   bool _matchesCategory(String selected, String listingCategory) {
+    final category = marketCategoryByName(selected);
+    if (listingCategory == selected ||
+        category?.legacyNames.contains(listingCategory) == true) {
+      return true;
+    }
     final selectedCategory = _normalizeCategory(selected);
     final listing = _normalizeCategory(listingCategory);
     if (listing == selectedCategory || listing.contains(selectedCategory)) {
@@ -78,10 +87,14 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void initState() {
     super.initState();
-    _category = widget.initialCategory;
-    _countryCode = widget.initialCountryCode;
+    _category = widget.initialCategory == 'الكل'
+        ? 'الكل'
+        : canonicalMarketCategory(widget.initialCategory);
+    _countryCode = widget.initialCountryCode == 'ALL'
+        ? marketCountries.first.code
+        : widget.initialCountryCode;
     if (_countryCode != 'ALL') {
-      _priceCurrencyLabel = marketCountryByCode(_countryCode).currencyLabel;
+      _priceCurrencyLabel = 'حدد العملة';
     }
     _scheduleRemoteSearch(Duration.zero);
   }
@@ -105,11 +118,14 @@ class _SearchScreenState extends State<SearchScreen> {
       final results = await SupabaseService.loadListings(
         query: _query,
         category: _category == 'الكل' ? null : _category,
+        subcategory: _subcategory == 'الكل' ? null : _subcategory,
         countryCode: _countryCode == 'ALL' ? null : _countryCode,
         city: _location == 'الكل' ? null : _location,
+        district: _district == 'الكل' ? null : _district,
+        currency: _currency == 'الكل' ? null : _currency,
         condition: _condition == 'الكل' ? null : _condition,
-        minPrice: _countryCode == 'ALL' ? null : _minPrice,
-        maxPrice: _countryCode == 'ALL' ? null : _maxPrice,
+        minPrice: _currency == 'الكل' ? null : _minPrice,
+        maxPrice: _currency == 'الكل' ? null : _maxPrice,
       );
       if (!mounted || requestId != _requestId) return;
       setState(() {
@@ -136,31 +152,40 @@ class _SearchScreenState extends State<SearchScreen> {
           _normalize(listing.category).contains(normalizedQuery) ||
           _normalize(listing.city).contains(normalizedQuery) ||
           _normalize(listing.location).contains(normalizedQuery) ||
+          _normalize(listing.district).contains(normalizedQuery) ||
           _normalize(listing.description).contains(normalizedQuery);
-      final matchesCategory = _category == 'الكل' ||
-          _matchesCategory(_category, listing.category);
+      final matchesCategory =
+          _category == 'الكل' || _matchesCategory(_category, listing.category);
+      final matchesSubcategory =
+          _subcategory == 'الكل' || listing.subcategory == _subcategory;
       final matchesLocation = _location == 'الكل' || listing.city == _location;
+      final matchesDistrict =
+          _district == 'الكل' || listing.district == _district;
+      final matchesCurrency =
+          _currency == 'الكل' || listing.currency == _currency;
       final matchesCountry =
           _countryCode == 'ALL' || listing.countryCode == _countryCode;
       final matchesCondition =
           _condition == 'الكل' || listing.condition == _condition;
-      final matchesMin = _countryCode == 'ALL' ||
+      final matchesMin = _currency == 'الكل' ||
           _minPrice == null ||
           listing.price >= _minPrice!;
-      final matchesMax = _countryCode == 'ALL' ||
+      final matchesMax = _currency == 'الكل' ||
           _maxPrice == null ||
           listing.price <= _maxPrice!;
       return matchesQuery &&
           matchesCategory &&
+          matchesSubcategory &&
           matchesLocation &&
+          matchesDistrict &&
+          matchesCurrency &&
           matchesCountry &&
           matchesCondition &&
           matchesMin &&
           matchesMax;
     }).toList();
-    final displayedResults = SupabaseService.isConfigured
-        ? _remoteResults
-        : localResults;
+    final displayedResults =
+        SupabaseService.isConfigured ? _remoteResults : localResults;
     if (!SupabaseService.isConfigured) {
       displayedResults.sort((a, b) {
         if (a.isFeatured != b.isFeatured) return a.isFeatured ? -1 : 1;
@@ -174,11 +199,10 @@ class _SearchScreenState extends State<SearchScreen> {
     final locations = _countryCode == 'ALL'
         ? marketCountries.expand((country) => country.cities).toSet().toList()
         : marketCountryByCode(_countryCode).cities;
+    final selectedCategory = marketCategoryByName(_category);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('البحث والفلاتر'),
-      ),
+      appBar: AppBar(title: const Text('البحث والفلاتر')),
       body: Column(
         children: [
           Padding(
@@ -207,7 +231,10 @@ class _SearchScreenState extends State<SearchScreen> {
                       label: Text(category),
                       selected: _category == category,
                       onSelected: (_) {
-                        setState(() => _category = category);
+                        setState(() {
+                          _category = category;
+                          _subcategory = 'الكل';
+                        });
                         _scheduleRemoteSearch();
                       },
                     ),
@@ -215,6 +242,33 @@ class _SearchScreenState extends State<SearchScreen> {
               ],
             ),
           ),
+          if (selectedCategory != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: DropdownButtonFormField<String>(
+                value: _subcategory,
+                decoration: const InputDecoration(
+                  labelText: 'القسم الفرعي',
+                  prefixIcon: Icon(Icons.category_outlined),
+                ),
+                items: [
+                  const DropdownMenuItem(
+                    value: 'الكل',
+                    child: Text('كل الأقسام الفرعية'),
+                  ),
+                  ...selectedCategory.subcategories.map(
+                    (subcategory) => DropdownMenuItem(
+                      value: subcategory,
+                      child: Text(subcategory),
+                    ),
+                  ),
+                ],
+                onChanged: (value) {
+                  setState(() => _subcategory = value ?? 'الكل');
+                  _scheduleRemoteSearch();
+                },
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: DropdownButtonFormField<String>(
@@ -224,7 +278,10 @@ class _SearchScreenState extends State<SearchScreen> {
                 prefixIcon: Icon(Icons.public_outlined),
               ),
               items: [
-                const DropdownMenuItem(value: 'ALL', child: Text('كل الدول')),
+                const DropdownMenuItem(
+                  value: 'الكل',
+                  child: Text('كل اليمن'),
+                ),
                 for (final country in marketCountries)
                   DropdownMenuItem(
                     value: country.code,
@@ -233,17 +290,16 @@ class _SearchScreenState extends State<SearchScreen> {
               ],
               onChanged: (value) {
                 setState(() {
-                  _countryCode = value ?? 'ALL';
+                  _countryCode = value ?? 'YE';
                   _location = 'الكل';
+                  _district = 'الكل';
                   if (_countryCode != 'ALL') {
                     final country = marketCountryByCode(_countryCode);
-                    _minPriceController.clear();
-                    _maxPriceController.clear();
-                    _minPrice = null;
-                    _maxPrice = null;
-                    _priceCurrencyLabel = country.currencyLabel;
+                    _priceCurrencyLabel = _currency == 'الكل'
+                        ? 'حدد العملة'
+                        : marketCurrencies[_currency] ?? country.currencyLabel;
                   } else {
-                    _priceCurrencyLabel = 'حدد الدولة';
+                    _priceCurrencyLabel = 'حدد العملة';
                   }
                 });
                 _scheduleRemoteSearch();
@@ -259,13 +315,78 @@ class _SearchScreenState extends State<SearchScreen> {
                 prefixIcon: Icon(Icons.location_on_outlined),
               ),
               items: ['الكل', ...locations]
-                  .map((location) => DropdownMenuItem(
-                        value: location,
-                        child: Text(location),
-                      ))
+                  .map(
+                    (location) => DropdownMenuItem(
+                      value: location,
+                      child: Text(location),
+                    ),
+                  )
                   .toList(),
               onChanged: (value) {
-                setState(() => _location = value ?? 'الكل');
+                setState(() {
+                  _location = value ?? 'الكل';
+                  _district = 'الكل';
+                });
+                _scheduleRemoteSearch();
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: DropdownButtonFormField<String>(
+              value: _district,
+              decoration: const InputDecoration(
+                labelText: 'المديرية',
+                prefixIcon: Icon(Icons.map_outlined),
+              ),
+              items: [
+                const DropdownMenuItem(
+                    value: 'الكل', child: Text('كل المديريات')),
+                ...districtsForGovernorate(_location).map(
+                  (district) => DropdownMenuItem(
+                    value: district,
+                    child: Text(district, overflow: TextOverflow.ellipsis),
+                  ),
+                ),
+              ],
+              onChanged: (value) {
+                setState(() => _district = value ?? 'الكل');
+                _scheduleRemoteSearch();
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: DropdownButtonFormField<String>(
+              value: _currency,
+              decoration: const InputDecoration(
+                labelText: 'العملة',
+                prefixIcon: Icon(Icons.currency_exchange_rounded),
+              ),
+              items: [
+                const DropdownMenuItem(
+                  value: 'الكل',
+                  child: Text('كل العملات'),
+                ),
+                for (final currency in marketCurrencies.entries)
+                  DropdownMenuItem(
+                    value: currency.key,
+                    child: Text('${currency.value} (${currency.key})'),
+                  ),
+              ],
+              onChanged: (value) {
+                setState(() {
+                  _currency = value ?? 'الكل';
+                  _priceCurrencyLabel = _currency == 'الكل'
+                      ? 'حدد العملة'
+                      : marketCurrencies[_currency]!;
+                  if (_currency == 'الكل') {
+                    _minPriceController.clear();
+                    _maxPriceController.clear();
+                    _minPrice = null;
+                    _maxPrice = null;
+                  }
+                });
                 _scheduleRemoteSearch();
               },
             ),
@@ -296,6 +417,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 Expanded(
                   child: TextField(
                     controller: _minPriceController,
+                    enabled: _currency != 'الكل',
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
                       labelText: 'أقل سعر',
@@ -311,6 +433,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 Expanded(
                   child: TextField(
                     controller: _maxPriceController,
+                    enabled: _currency != 'الكل',
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
                       labelText: 'أعلى سعر',
@@ -335,11 +458,12 @@ class _SearchScreenState extends State<SearchScreen> {
                         ? 'أقل سعر أكبر من أعلى سعر'
                         : SupabaseService.isConfigured && _isSearching
                             ? 'جارٍ البحث...'
-                            : SupabaseService.isConfigured && _searchError != null
+                            : SupabaseService.isConfigured &&
+                                    _searchError != null
                                 ? _searchError!
-                                : _countryCode == 'ALL' &&
+                                : _currency == 'الكل' &&
                                         (_minPrice != null || _maxPrice != null)
-                                    ? 'حدد الدولة لتطبيق نطاق السعر'
+                                    ? 'حدد العملة لتطبيق نطاق السعر'
                                     : '${visibleResults.length} نتيجة',
                     style: TextStyle(
                       color: hasInvalidRange
@@ -355,12 +479,15 @@ class _SearchScreenState extends State<SearchScreen> {
                     setState(() {
                       _query = '';
                       _category = 'الكل';
+                      _subcategory = 'الكل';
                       _location = 'الكل';
-                      _countryCode = 'ALL';
+                      _countryCode = marketCountries.first.code;
+                      _district = 'الكل';
+                      _currency = 'الكل';
                       _condition = 'الكل';
                       _minPrice = null;
                       _maxPrice = null;
-                      _priceCurrencyLabel = 'حدد الدولة';
+                      _priceCurrencyLabel = 'حدد العملة';
                       _minPriceController.clear();
                       _maxPriceController.clear();
                     });
@@ -389,89 +516,95 @@ class _SearchScreenState extends State<SearchScreen> {
                         ),
                       )
                     : visibleResults.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.search_off_rounded,
-                          size: 56,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .primary
-                              .withOpacity(0.45),
-                        ),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'لا توجد نتائج مطابقة',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'جرّب قسمًا أو سعرًا مختلفًا',
-                          style: TextStyle(color: Colors.grey),
-                        ),
-                      ],
-                    ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: visibleResults.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final listing = visibleResults[index];
-                      return ListTile(
-                        tileColor: Theme.of(context).colorScheme.surface,
-                        onTap: () {
-                          Navigator.pushNamed(
-                            context,
-                            productDetailsScreenRoute,
-                            arguments: listing,
-                          );
-                        },
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          side: BorderSide(
-                            color: Theme.of(context).colorScheme.outlineVariant,
-                          ),
-                        ),
-                        leading: NetworkImageWithLoader(
-                          listing.imageUrl,
-                          radius: 8,
-                          width: 64,
-                          height: 64,
-                        ),
-                        title: Text(listing.title),
-                        subtitle:
-                            Text('${listing.city} • ${listing.formattedPrice}'),
-                        trailing: IconButton(
-                          onPressed: () async {
-                            try {
-                              await state.toggleFavorite(listing.id);
-                            } catch (error) {
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content:
-                                      Text('تعذر تحديث المفضلة. حاول مجددًا.'),
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.search_off_rounded,
+                                  size: 56,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .primary
+                                      .withOpacity(0.45),
+                                ),
+                                const SizedBox(height: 12),
+                                const Text(
+                                  'لا توجد نتائج مطابقة',
+                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'جرّب قسمًا أو سعرًا مختلفًا',
+                                  style: TextStyle(color: Colors.grey),
+                                ),
+                              ],
+                            ),
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.all(16),
+                            itemCount: visibleResults.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 12),
+                            itemBuilder: (context, index) {
+                              final listing = visibleResults[index];
+                              return ListTile(
+                                tileColor:
+                                    Theme.of(context).colorScheme.surface,
+                                onTap: () {
+                                  Navigator.pushNamed(
+                                    context,
+                                    productDetailsScreenRoute,
+                                    arguments: listing,
+                                  );
+                                },
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                  side: BorderSide(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .outlineVariant,
+                                  ),
+                                ),
+                                leading: NetworkImageWithLoader(
+                                  listing.imageUrl,
+                                  radius: 8,
+                                  width: 64,
+                                  height: 64,
+                                ),
+                                title: Text(listing.title),
+                                subtitle: Text(
+                                  '${listing.city} • ${listing.formattedPrice}',
+                                ),
+                                trailing: IconButton(
+                                  onPressed: () async {
+                                    try {
+                                      await state.toggleFavorite(listing.id);
+                                    } catch (error) {
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'تعذر تحديث المفضلة. حاول مجددًا.',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  icon: Icon(
+                                    state.favoriteIds.contains(listing.id)
+                                        ? Icons.favorite
+                                        : Icons.favorite_border,
+                                    color: Colors.red,
+                                  ),
                                 ),
                               );
-                            }
-                          },
-                          icon: Icon(
-                            state.favoriteIds.contains(listing.id)
-                                ? Icons.favorite
-                                : Icons.favorite_border,
-                            color: Colors.red,
+                            },
                           ),
-                        ),
-                      );
-                    },
-                  ),
           ),
         ],
       ),
     );
   }
-
 }

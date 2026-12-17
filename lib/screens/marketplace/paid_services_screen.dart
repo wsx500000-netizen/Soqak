@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../constants.dart';
 import '../../route/route_constants.dart';
@@ -11,6 +12,81 @@ class PaidServicesScreen extends StatefulWidget {
 
   @override
   State<PaidServicesScreen> createState() => _PaidServicesScreenState();
+}
+
+class _PackageCard extends StatelessWidget {
+  const _PackageCard({
+    required this.title,
+    required this.description,
+    required this.icon,
+    required this.onWhatsApp,
+  });
+
+  final String title;
+  final String description;
+  final IconData icon;
+  final VoidCallback onWhatsApp;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: const Color(0xFFFFF1C2),
+                  foregroundColor: const Color(0xFF8A6100),
+                  child: Icon(icon),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(description),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: onWhatsApp,
+                icon: const Icon(Icons.chat_rounded),
+                label: const Text(
+                  'إرسال صورة السند عبر واتساب لتفعيل الخدمة فوراً',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WalletChip extends StatelessWidget {
+  const _WalletChip({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Chip(
+      avatar: const Icon(Icons.account_balance_wallet_outlined, size: 18),
+      label: Text(label),
+      backgroundColor: const Color(0xFFF1F7F5),
+    );
+  }
 }
 
 class _PaidServicesScreenState extends State<PaidServicesScreen> {
@@ -57,6 +133,36 @@ class _PaidServicesScreenState extends State<PaidServicesScreen> {
       if (item.$1 == provider) return item.$2;
     }
     return 'مزود دفع';
+  }
+
+  Future<void> _sendWhatsAppProof(String packageName) async {
+    final listingId = widget.listingId?.trim();
+    final message = [
+      'مرحباً إدارة سوقك، أريد تفعيل باقة:',
+      packageName,
+      if (listingId != null && listingId.isNotEmpty)
+        'معرّف الإعلان: $listingId',
+      'أرفق صورة سند الدفع مع هذه الرسالة.',
+    ].join('\n');
+    final uri = Uri.parse(
+      'https://wa.me/967780767767?text=${Uri.encodeComponent(message)}',
+    );
+    try {
+      final opened =
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر فتح واتساب الآن.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر فتح واتساب الآن.')),
+        );
+      }
+    }
+
   }
 
   Future<void> _buy(Map<String, Object?> service) async {
@@ -148,6 +254,50 @@ class _PaidServicesScreenState extends State<PaidServicesScreen> {
             ),
           ),
           const SizedBox(height: 16),
+          const Text(
+            'باقات التمييز والبائع الموثوق',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          ),
+          const SizedBox(height: 8),
+          _PackageCard(
+            title: 'تمييز إعلان لمدة 7 أيام',
+            description: 'ظهور في أعلى الرئيسية وشارة VIP لمدة أسبوع.',
+            icon: Icons.bolt_rounded,
+            onWhatsApp: () =>
+                _sendWhatsAppProof('تمييز إعلان لمدة 7 أيام'),
+          ),
+          _PackageCard(
+            title: 'تمييز إعلان لمدة 30 يوماً',
+            description: 'ظهور مميز في أعلى النتائج والصفحة الرئيسية لمدة شهر.',
+            icon: Icons.workspace_premium_rounded,
+            onWhatsApp: () =>
+                _sendWhatsAppProof('تمييز إعلان لمدة 30 يوماً'),
+          ),
+          _PackageCard(
+            title: 'شارة بائع موثوق لمدة سنة',
+            description: 'شارة توثيق للبائع موثقة لمدة 365 يوماً.',
+            icon: Icons.verified_rounded,
+            onWhatsApp: () =>
+                _sendWhatsAppProof('شارة بائع موثوق لمدة سنة'),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'طرق الدفع المحلية في اليمن',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          ),
+          const SizedBox(height: 8),
+          const Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _WalletChip(label: 'الكريمي'),
+              _WalletChip(label: 'ام فلوس'),
+              _WalletChip(label: 'ون كاش OneCash'),
+              _WalletChip(label: 'جيب Jeeb'),
+              _WalletChip(label: 'فلوسك'),
+            ],
+          ),
+          const SizedBox(height: 12),
           const Text(
             'وسيلة الدفع',
             style: TextStyle(fontWeight: FontWeight.w700),

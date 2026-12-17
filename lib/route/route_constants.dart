@@ -46,5 +46,6 @@ const String emptyWalletScreenRoute = "empty_wallet";
 const String walletScreenRoute = "wallet";
 const String addListingScreenRoute = "add_listing";
 const String myListingsScreenRoute = "my_listings";
-const String adminDashboardScreenRoute = "admin_dashboard";
 const String paidServicesScreenRoute = "paid_services";
+const String supportChatScreenRoute = "support_chat";
+const String privacyTermsScreenRoute = "privacy_terms";

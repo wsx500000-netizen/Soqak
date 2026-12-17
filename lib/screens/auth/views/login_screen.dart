@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shop/constants.dart';
+import 'package:shop/constants/locations.dart';
 import 'package:shop/route/route_constants.dart';
 import 'package:shop/services/local_database.dart';
 import 'package:shop/services/marketplace_state.dart';
@@ -51,7 +52,9 @@ class _LoginScreenState extends State<LoginScreen> {
     bool authenticated;
     try {
       if (_usePhoneOtp && !_otpSent) {
-        await SupabaseService.sendPhoneOtp(_phoneController.text);
+        await SupabaseService.sendPhoneOtp(
+          YemenPhoneInputFormatter.internationalNumber(_phoneController.text),
+        );
         if (!mounted) return;
         setState(() => _otpSent = true);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -62,12 +65,20 @@ class _LoginScreenState extends State<LoginScreen> {
 
       authenticated = _usePhoneOtp
           ? await SupabaseService.verifyPhoneOtp(
-              _phoneController.text, _otpController.text)
+              YemenPhoneInputFormatter.internationalNumber(
+                _phoneController.text,
+              ),
+              _otpController.text,
+            )
           : SupabaseService.isConfigured
               ? await SupabaseService.signIn(
-                  _emailController.text, _passwordController.text)
+                  _emailController.text,
+                  _passwordController.text,
+                )
               : await LocalDatabase.instance.authenticateLocalUser(
-                  _emailController.text, _passwordController.text);
+                  _emailController.text,
+                  _passwordController.text,
+                );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -110,9 +121,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   String? _validatePhone(String? value) {
-    final phone = value?.trim() ?? '';
-    if (!RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(phone)) {
-      return 'أدخل الرقم بالصيغة الدولية، مثال: +9665XXXXXXXX';
+    final phone = YemenPhoneInputFormatter.internationalNumber(
+      value?.trim() ?? '',
+    );
+    if (!marketCountryByCode('YE').isValidPhone(phone)) {
+      return 'أدخل رقمًا يمنياً يبدأ بالرقم 7';
     }
     return null;
   }
@@ -123,10 +136,7 @@ class _LoginScreenState extends State<LoginScreen> {
       body: SingleChildScrollView(
         child: Column(
           children: [
-            Image.asset(
-              "assets/images/login_dark.png",
-              fit: BoxFit.cover,
-            ),
+            Image.asset("assets/images/login_dark.png", fit: BoxFit.cover),
             Padding(
               padding: const EdgeInsets.all(defaultPadding),
               child: Column(
@@ -152,12 +162,16 @@ class _LoginScreenState extends State<LoginScreen> {
                             controller: _phoneController,
                             validator: _validatePhone,
                             keyboardType: TextInputType.phone,
+                            inputFormatters: const [YemenPhoneInputFormatter()],
+                            textDirection: TextDirection.ltr,
+                            textAlign: TextAlign.left,
                             textInputAction: _otpSent
                                 ? TextInputAction.next
                                 : TextInputAction.done,
                             decoration: const InputDecoration(
-                              hintText: 'رقم الهاتف (+966...)',
-                              prefixIcon: Icon(Icons.phone_outlined),
+                              labelText: 'رقم الهاتف',
+                              hintText: '7XXXXXXXX',
+                              prefix: Text('🇾🇪 +967  '),
                             ),
                           ),
                           if (_otpSent) ...[
@@ -186,8 +200,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                           _otpController.clear();
                                         });
                                       },
-                                child:
-                                    const Text('تغيير الرقم / إعادة الإرسال'),
+                                child: const Text(
+                                  'تغيير الرقم / إعادة الإرسال',
+                                ),
                               ),
                             ),
                           ],
@@ -206,7 +221,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: const Text("نسيت كلمة المرور؟"),
                         onPressed: () {
                           Navigator.pushNamed(
-                              context, passwordRecoveryScreenRoute);
+                            context,
+                            passwordRecoveryScreenRoute,
+                          );
                         },
                       ),
                     ),
@@ -269,12 +286,12 @@ class _LoginScreenState extends State<LoginScreen> {
                           Navigator.pushNamed(context, signUpScreenRoute);
                         },
                         child: const Text("إنشاء حساب"),
-                      )
+                      ),
                     ],
                   ),
                 ],
               ),
-            )
+            ),
           ],
         ),
       ),
