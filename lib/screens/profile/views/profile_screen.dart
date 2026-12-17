@@ -11,8 +11,27 @@ import 'package:shop/services/local_database.dart';
 import 'components/profile_card.dart';
 import 'components/profile_menu_item_list_tile.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  bool _dataSaver = false;
+
+  @override
+  void initState() {
+    super.initState();
+    LocalDatabase.instance
+        .getSettingBool('data_saver', defaultValue: false)
+        .then((value) {
+      if (!mounted) return;
+      setState(() => _dataSaver = value);
+      LocalDatabase.dataSaverEnabled = value;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -137,6 +156,20 @@ class ProfileScreen extends StatelessWidget {
               "الإعدادات",
               style: Theme.of(context).textTheme.titleSmall,
             ),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.network_cell_rounded),
+            title: const Text('وضع توفير البيانات'),
+            subtitle: const Text(
+              'تحميل مصغر أسرع وتأجيل الصور الكبيرة',
+            ),
+            value: _dataSaver,
+            onChanged: (value) async {
+              setState(() => _dataSaver = value);
+              LocalDatabase.dataSaverEnabled = value;
+              await LocalDatabase.instance
+                  .setSettingBool('data_saver', value);
+            },
           ),
           ProfileMenuListTile(
             text: "اللغة",

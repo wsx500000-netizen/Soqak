@@ -1,7 +1,14 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:audioplayers/audioplayers.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../constants.dart';
 import '../../models/listing_model.dart';
@@ -47,6 +54,11 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _sending = false;
   _InboxFilter _filter = _InboxFilter.all;
   int _unreadCount = 0;
+  bool _offlineInbox = false;
+  final AudioRecorder _recorder = AudioRecorder();
+  Timer? _recordingTimer;
+  int _recordingSeconds = 0;
+  bool _isRecording = false;
 
   bool get _usesSupabase => SupabaseService.isConfigured;
   bool get _isInbox =>
@@ -63,6 +75,8 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    _recordingTimer?.cancel();
+    _recorder.dispose();
     _controller.dispose();
     _searchController.dispose();
     super.dispose();
@@ -97,11 +111,16 @@ class _ChatScreenState extends State<ChatScreen> {
         await SupabaseService.markConversationRead(_conversationId!);
       } else if (_isInbox) {
         await _loadRemoteInbox();
+        _offlineInbox = false;
       }
       _error = null;
     } catch (error) {
       debugPrint('Chat initialization failed: $error');
       _error = 'تعذر تحميل المحادثات. تحقق من الاتصال وحاول مجددًا.';
+      if (_isInbox) {
+        await _loadLocalInbox();
+        _error = null;
+      }
     } finally {
       if (mounted) setState(() => _loaded = true);
     }
@@ -136,6 +155,22 @@ class _ChatScreenState extends State<ChatScreen> {
     _conversations = results[0] as List<Map<String, dynamic>>;
     _announcements = results[1] as List<Map<String, dynamic>>;
     _unreadCount = results[2] as int;
+    final db = await LocalDatabase.instance.database;
+    await db.transaction((txn) async {
+      await txn.delete('chats');
+      for (final conversation in _conversations.take(60)) {
+        await txn.insert('chats', {
+          'name': conversation['other_user_name'] as String? ??
+              conversation['listing_title'] as String? ??
+              'المحادثة',
+          'listingId': conversation['listing_id'] as String?,
+          'text': conversation['last_message'] as String? ?? '',
+          'sentByMe': 0,
+          'createdAt': conversation['last_message_at'] as String? ??
+              DateTime.now().toIso8601String(),
+        });
+      }
+    });
   }
 
   Future<void> _loadLocalInbox() async {
@@ -154,6 +189,7 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() {
       _localConversations = rows;
       _loaded = true;
+      _offlineInbox = true;
     });
   }
 
@@ -209,6 +245,160 @@ class _ChatScreenState extends State<ChatScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('تعذر إرسال الرسالة. حاول مجددًا.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _startRecording() async {
+    if (!_usesSupabase || _conversationId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('التسجيل متاح بعد فتح محادثة سحابية.')),
+      );
+      return;
+    }
+    try {
+      if (!await _recorder.hasPermission()) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('يرجى السماح للتطبيق باستخدام المايكروفون.'),
+            ),
+          );
+        }
+        return;
+      }
+      final directory = await getTemporaryDirectory();
+      final path =
+          '${directory.path}/soqak-${DateTime.now().microsecondsSinceEpoch}.m4a';
+      await _recorder.start(
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          bitRate: 64000,
+          sampleRate: 16000,
+        ),
+        path: path,
+      );
+      setState(() {
+        _isRecording = true;
+        _recordingSeconds = 0;
+      });
+      _recordingTimer?.cancel();
+      _recordingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() => _recordingSeconds++);
+      });
+    } catch (error) {
+      debugPrint('Start recording failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر بدء التسجيل الصوتي.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _stopRecording({required bool cancel}) async {
+    if (!_isRecording) return;
+    _recordingTimer?.cancel();
+    final path = await _recorder.stop();
+    setState(() {
+      _isRecording = false;
+    });
+    if (cancel) {
+      if (path != null) {
+        try {
+          await File(path).delete();
+        } catch (_) {}
+      }
+      return;
+    }
+    if (path == null || _conversationId == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر إرسال التسجيل. حاول مجددًا.')),
+      );
+      return;
+    }
+    setState(() => _sending = true);
+    try {
+      final file = File(path);
+      if (!await file.exists()) throw StateError('Recording file missing.');
+      final bytes = await file.readAsBytes();
+      final objectPath = await SupabaseService.uploadChatMedia(
+        conversationId: _conversationId!,
+        bytes: bytes,
+        fileName: 'voice-note.m4a',
+      );
+      await SupabaseService.sendChatAudio(
+        conversationId: _conversationId!,
+        objectPath: objectPath,
+        durationSeconds: _recordingSeconds,
+      );
+    } catch (error) {
+      debugPrint('Send recording failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر رفع الرسالة الصوتية.')),
+        );
+      }
+    } finally {
+      try {
+        await File(path).delete();
+      } catch (_) {}
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _pickAndSendFile() async {
+    if (!_usesSupabase || _conversationId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('إرسال الملفات متاح في المحادثات السحابية.')),
+      );
+      return;
+    }
+    try {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const [
+          'pdf',
+          'doc',
+          'docx',
+          'xls',
+          'xlsx',
+          'ppt',
+          'pptx',
+          'txt',
+          'jpg',
+          'jpeg',
+          'png',
+          'webp',
+        ],
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.single;
+      final bytes = file.bytes ??
+          (file.path == null ? null : await File(file.path!).readAsBytes());
+      if (bytes == null) throw StateError('Selected file cannot be read.');
+      setState(() => _sending = true);
+      final objectPath = await SupabaseService.uploadChatMedia(
+        conversationId: _conversationId!,
+        bytes: bytes,
+        fileName: file.name,
+      );
+      await SupabaseService.sendChatFile(
+        conversationId: _conversationId!,
+        objectPath: objectPath,
+        fileName: file.name,
+        fileSize: file.size,
+      );
+    } catch (error) {
+      debugPrint('Send file failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر رفع الملف. حاول مجددًا.')),
         );
       }
     } finally {
@@ -445,7 +635,7 @@ class _ChatScreenState extends State<ChatScreen> {
       );
 
   Widget _buildInbox() {
-    if (_usesSupabase) {
+    if (_usesSupabase && !_offlineInbox) {
       final query = _searchController.text.trim();
       var conversations = _conversations.where((conversation) {
         final name =
@@ -782,41 +972,97 @@ class _ChatScreenState extends State<ChatScreen> {
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: 'إرفاق صورة',
-                  onPressed: _sending ? null : _pickAndSendImage,
-                  icon: const Icon(Icons.camera_alt_rounded),
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: _controller,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _send(),
-                    maxLines: 4,
-                    minLines: 1,
-                    maxLength: 2000,
-                    onChanged: (_) => setState(() {}),
-                    decoration:
-                        const InputDecoration(hintText: 'اكتب رسالتك'),
+            child: _isRecording
+                ? Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF1F1),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFE5484D)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.fiber_manual_record,
+                          color: Color(0xFFE5484D),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'جاري التسجيل 00:${_recordingSeconds.toString().padLeft(2, '0')}',
+                            style: const TextStyle(
+                              color: Color(0xFFB42318),
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () =>
+                              _stopRecording(cancel: true),
+                          child: const Text('إلغاء'),
+                        ),
+                        IconButton.filled(
+                          onPressed: () =>
+                              _stopRecording(cancel: false),
+                          icon: const Icon(Icons.send),
+                        ),
+                      ],
+                    ),
+                  )
+                : Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'إرفاق صورة',
+                        onPressed: _sending ? null : _pickAndSendImage,
+                        icon: const Icon(Icons.camera_alt_rounded),
+                      ),
+                      IconButton(
+                        tooltip: 'إرسال ملف',
+                        onPressed: _sending ? null : _pickAndSendFile,
+                        icon: const Icon(Icons.attach_file_rounded),
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: _controller,
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => _send(),
+                          maxLines: 4,
+                          minLines: 1,
+                          maxLength: 2000,
+                          onChanged: (_) => setState(() {}),
+                          decoration:
+                              const InputDecoration(hintText: 'اكتب رسالتك'),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      GestureDetector(
+                        onLongPressStart: (_) => _startRecording(),
+                        onLongPressEnd: (_) => _stopRecording(cancel: false),
+                        child: IconButton(
+                          tooltip: 'تسجيل صوتي',
+                          onPressed: _startRecording,
+                          icon: const Icon(Icons.mic_rounded),
+                        ),
+                      ),
+                      IconButton.filled(
+                        onPressed: _sending ||
+                                _controller.text.trim().isEmpty
+                            ? null
+                            : _send,
+                        icon: _sending
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.send),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  onPressed: _sending || _controller.text.trim().isEmpty
-                      ? null
-                      : _send,
-                  icon: _sending
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.send),
-                ),
-              ],
-            ),
           ),
         ),
       ],
@@ -933,9 +1179,30 @@ class _ChatScreenState extends State<ChatScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (imageType &&
-                    message['image_path'] is String &&
-                    (message['image_path'] as String).isNotEmpty)
-                  _ChatImage(message['image_path'] as String)
+                    ((message['image_path'] is String &&
+                            (message['image_path'] as String).isNotEmpty) ||
+                        (message['media_path'] is String &&
+                            (message['media_path'] as String).isNotEmpty)))
+                  _ChatImage(
+                    (message['image_path'] is String &&
+                            (message['image_path'] as String).isNotEmpty)
+                        ? message['image_path'] as String
+                        : message['media_path'] as String,
+                  )
+                else if (message['message_type'] == 'audio')
+                  _AudioMessage(
+                    objectPath: message['media_path'] as String? ?? '',
+                    durationSeconds:
+                        (message['duration_seconds'] as num? ?? 0).toInt(),
+                  )
+                else if (message['message_type'] == 'file')
+                  _FileMessage(
+                    objectPath: message['media_path'] as String? ?? '',
+                    fileName: message['media_name'] as String? ??
+                        message['body'] as String? ??
+                        'ملف',
+                    fileSize: (message['media_size'] as num? ?? 0).toInt(),
+                  )
                 else
                   Text(
                     body,
@@ -1063,14 +1330,32 @@ class _ChatScreenState extends State<ChatScreen> {
       );
 }
 
-class _ChatImage extends StatelessWidget {
+class _ChatImage extends StatefulWidget {
   const _ChatImage(this.objectPath);
   final String objectPath;
 
   @override
+  State<_ChatImage> createState() => _ChatImageState();
+}
+
+class _ChatImageState extends State<_ChatImage> {
+  bool _revealed = false;
+
+  @override
   Widget build(BuildContext context) {
+    if (LocalDatabase.dataSaverEnabled && !_revealed) {
+      return SizedBox(
+        width: 220,
+        height: 140,
+        child: OutlinedButton.icon(
+          onPressed: () => setState(() => _revealed = true),
+          icon: const Icon(Icons.image_outlined),
+          label: const Text('عرض الصورة'),
+        ),
+      );
+    }
     return FutureBuilder<String>(
-      future: SupabaseService.signedChatImageUrl(objectPath),
+      future: SupabaseService.signedChatImageUrl(widget.objectPath),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return const SizedBox(
@@ -1089,6 +1374,201 @@ class _ChatImage extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _AudioMessage extends StatefulWidget {
+  const _AudioMessage({
+    required this.objectPath,
+    required this.durationSeconds,
+  });
+
+  final String objectPath;
+  final int durationSeconds;
+
+  @override
+  State<_AudioMessage> createState() => _AudioMessageState();
+}
+
+class _AudioMessageState extends State<_AudioMessage> {
+  final AudioPlayer _player = AudioPlayer();
+  bool _playing = false;
+  Duration _position = Duration.zero;
+  Duration _duration = Duration.zero;
+  StreamSubscription<void>? _completeSubscription;
+  StreamSubscription<Duration>? _positionSubscription;
+  StreamSubscription<Duration>? _durationSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _duration = Duration(seconds: widget.durationSeconds);
+    _completeSubscription = _player.onPlayerComplete.listen((_) {
+      if (mounted) {
+        setState(() {
+          _playing = false;
+          _position = Duration.zero;
+        });
+      }
+    });
+    _positionSubscription = _player.onPositionChanged.listen((position) {
+      if (mounted) setState(() => _position = position);
+    });
+    _durationSubscription = _player.onDurationChanged.listen((duration) {
+      if (duration > Duration.zero && mounted) {
+        setState(() => _duration = duration);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _completeSubscription?.cancel();
+    _positionSubscription?.cancel();
+    _durationSubscription?.cancel();
+    _player.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggle() async {
+    try {
+      if (_playing) {
+        await _player.pause();
+        if (mounted) setState(() => _playing = false);
+        return;
+      }
+      final url =
+          await SupabaseService.signedChatMediaUrl(widget.objectPath);
+      await _player.play(UrlSource(url));
+      if (mounted) setState(() => _playing = true);
+    } catch (error) {
+      debugPrint('Audio playback failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر تشغيل المقطع الصوتي.')),
+        );
+      }
+    }
+  }
+
+  String _formatDuration(Duration duration) {
+    final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = _duration.inMilliseconds == 0
+        ? 0.0
+        : (_position.inMilliseconds / _duration.inMilliseconds)
+            .clamp(0.0, 1.0)
+            .toDouble();
+    return SizedBox(
+      width: 220,
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: _toggle,
+            icon: Icon(
+              _playing
+                  ? Icons.pause_circle_filled_rounded
+                  : Icons.play_circle_fill_rounded,
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                LinearProgressIndicator(value: progress),
+                const SizedBox(height: 4),
+                Text(
+                  _formatDuration(
+                    _playing ? _position : _duration,
+                  ),
+                  style: const TextStyle(fontSize: 10),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FileMessage extends StatelessWidget {
+  const _FileMessage({
+    required this.objectPath,
+    required this.fileName,
+    required this.fileSize,
+  });
+
+  final String objectPath;
+  final String fileName;
+  final int fileSize;
+
+  String get _sizeLabel {
+    if (fileSize >= 1024 * 1024) {
+      return '${(fileSize / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    if (fileSize >= 1024) {
+      return '${(fileSize / 1024).toStringAsFixed(1)} KB';
+    }
+    return '$fileSize بايت';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 220,
+      child: OutlinedButton(
+        onPressed: () async {
+          try {
+            final url =
+                await SupabaseService.signedChatMediaUrl(objectPath);
+            final opened = await launchUrl(
+              Uri.parse(url),
+              mode: LaunchMode.externalApplication,
+            );
+            if (!opened && context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('تعذر فتح الملف الآن.')),
+              );
+            }
+          } catch (_) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('تعذر فتح الملف الآن.')),
+              );
+            }
+          }
+        },
+        child: Row(
+          children: [
+            const Icon(Icons.attach_file_rounded),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    fileName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    _sizeLabel,
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

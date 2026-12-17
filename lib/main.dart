@@ -5,12 +5,15 @@ import 'package:shop/route/router.dart' as router;
 import 'package:shop/services/marketplace_state.dart';
 import 'package:shop/services/ad_service.dart';
 import 'package:shop/services/supabase_service.dart';
+import 'package:shop/services/local_database.dart';
 import 'package:shop/theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SupabaseService.initialize();
   await AdService.initialize();
+  LocalDatabase.dataSaverEnabled = await LocalDatabase.instance
+      .getSettingBool('data_saver', defaultValue: false);
   runApp(MarketplaceScope(notifier: MarketplaceState(), child: const MyApp()));
 }
 

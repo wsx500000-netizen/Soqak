@@ -10,6 +10,7 @@ import 'package:shop/models/listing_model.dart';
 import 'package:shop/route/route_constants.dart';
 import 'package:shop/services/ad_service.dart';
 import 'package:shop/services/marketplace_state.dart';
+import 'package:shop/services/currency_converter.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -592,6 +593,7 @@ class _ListingCardState extends State<_ListingCard>
                       fontWeight: FontWeight.w900,
                     ),
                   ),
+                  YemeniCurrencyEstimate(listing: listing),
                   const SizedBox(height: 4),
                   Text(
                     listing.title,

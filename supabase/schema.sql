@@ -202,6 +202,16 @@ create table if not exists public.user_preferences (
   updated_at timestamptz not null default now()
 );
 
+create table if not exists public.exchange_rates (
+  code text primary key
+    check (code in ('SAR_TO_YER', 'USD_TO_YER')),
+  yer_per_unit numeric(14,4) not null check (yer_per_unit > 0),
+  updated_at timestamptz not null default now()
+);
+insert into public.exchange_rates (code, yer_per_unit)
+values ('SAR_TO_YER', 640), ('USD_TO_YER', 2400)
+on conflict (code) do nothing;
+
 create table if not exists public.messages (
   id uuid primary key default gen_random_uuid(),
   conversation_id uuid not null references public.conversations (id)
@@ -209,8 +219,12 @@ create table if not exists public.messages (
   sender_id uuid not null references public.profiles (id) on delete cascade,
   body text not null default '',
   message_type text not null default 'user'
-    check (message_type in ('user', 'image', 'system')),
+    check (message_type in ('text','user','image','audio','file','system')),
   image_path text,
+  media_path text,
+  media_name text not null default '',
+  media_size bigint not null default 0 check (media_size >= 0),
+  duration_seconds integer not null default 0 check (duration_seconds >= 0),
   created_at timestamptz not null default now()
 );
 alter table public.messages
@@ -222,15 +236,34 @@ alter table public.messages
 alter table public.messages
   add column if not exists image_path text;
 alter table public.messages
+  add column if not exists media_path text;
+alter table public.messages
+  add column if not exists media_name text not null default '';
+alter table public.messages
+  add column if not exists media_size bigint not null default 0;
+alter table public.messages
+  add column if not exists duration_seconds integer not null default 0;
+update public.messages
+set message_type = 'text'
+where message_type = 'user';
+alter table public.messages
   drop constraint if exists messages_message_type_check;
 alter table public.messages
   add constraint messages_message_type_check
-  check (message_type in ('user', 'image', 'system'));
+  check (message_type in ('text', 'image', 'audio', 'file', 'system'));
+alter table public.messages
+  drop constraint if exists messages_body_check;
 alter table public.messages
   add constraint messages_body_check
   check (
-    (message_type = 'image' and image_path is not null)
-    or (message_type <> 'image' and char_length(btrim(body)) between 1 and 2000)
+    (
+      message_type in ('image', 'audio', 'file')
+      and media_path is not null
+    )
+    or (
+      message_type in ('text', 'system')
+      and char_length(btrim(body)) between 1 and 2000
+    )
   );
 
 create table if not exists public.seller_phone_reveals (
@@ -502,6 +535,7 @@ alter table public.blocked_users enable row level security;
 alter table public.system_announcements enable row level security;
 alter table public.user_notifications enable row level security;
 alter table public.user_preferences enable row level security;
+alter table public.exchange_rates enable row level security;
 alter table public.messages enable row level security;
 alter table public.seller_phone_reveals enable row level security;
 alter table public.support_messages enable row level security;
@@ -525,6 +559,7 @@ grant insert, update, delete on public.system_announcements to authenticated;
 grant select on public.user_notifications to authenticated;
 grant update (read_at) on public.user_notifications to authenticated;
 grant select, insert, update on public.user_preferences to authenticated;
+grant select on public.exchange_rates to anon, authenticated;
 revoke all on public.seller_phone_reveals from public, anon, authenticated;
 grant select, insert on public.support_messages to authenticated;
 grant select, insert on public.reports to authenticated;
@@ -710,6 +745,11 @@ create policy "Users manage own preferences"
   using (user_id = (select auth.uid()))
   with check (user_id = (select auth.uid()));
 
+drop policy if exists "Public read exchange rates" on public.exchange_rates;
+create policy "Public read exchange rates"
+  on public.exchange_rates for select to anon, authenticated
+  using (true);
+
 drop policy if exists "Participants read conversation messages"
   on public.messages;
 create policy "Participants read conversation messages"
@@ -736,13 +776,7 @@ create policy "Participants send conversation messages"
   on public.messages for insert to authenticated
   with check (
     sender_id = (select auth.uid())
-    and message_type in ('user', 'image')
-    and (select public.is_active_user()      and not exists (
-        select 1
-        from public.blocked_users b
-        where (b.blocker_id = c.buyer_id and b.blocked_id = c.seller_id)
-           or (b.blocker_id = c.seller_id and b.blocked_id = c.buyer_id)
-      )
+    and message_type in ('text', 'image', 'audio', 'file')
     and (select public.is_active_user())
     and exists (
       select 1
@@ -1468,6 +1502,27 @@ insert into storage.buckets (id, name, public)
 values ('chat-images', 'chat-images', false)
 on conflict (id) do update set public = false;
 
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'chat-media',
+  'chat-media',
+  false,
+  26214400,
+  array[
+    'audio/*','application/pdf','application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'text/plain','image/jpeg','image/png','image/webp'
+  ]
+)
+on conflict (id) do update
+set public = false,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
 drop policy if exists "Conversation participants upload chat images"
   on storage.objects;
 create policy "Conversation participants upload chat images"
@@ -1507,6 +1562,48 @@ create policy "Owners delete chat images"
   on storage.objects for delete to authenticated
   using (
     bucket_id = 'chat-images'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+drop policy if exists "Conversation participants upload chat media"
+  on storage.objects;
+create policy "Conversation participants upload chat media"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'chat-media'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+    and exists (
+      select 1 from public.conversations c
+      where c.id::text = (storage.foldername(name))[2]
+        and (select auth.uid()) in (c.buyer_id, c.seller_id)
+        and not exists (
+          select 1
+          from public.blocked_users b
+          where (b.blocker_id = c.buyer_id and b.blocked_id = c.seller_id)
+             or (b.blocker_id = c.seller_id and b.blocked_id = c.buyer_id)
+        )
+    )
+    and (select public.is_active_user())
+  );
+
+drop policy if exists "Conversation participants read chat media"
+  on storage.objects;
+create policy "Conversation participants read chat media"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'chat-media'
+    and exists (
+      select 1 from public.conversations c
+      where c.id::text = (storage.foldername(name))[2]
+        and (select auth.uid()) in (c.buyer_id, c.seller_id)
+    )
+  );
+
+drop policy if exists "Owners delete chat media" on storage.objects;
+create policy "Owners delete chat media"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'chat-media'
     and (storage.foldername(name))[1] = (select auth.uid())::text
   );
 

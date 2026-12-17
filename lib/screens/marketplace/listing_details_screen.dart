@@ -11,6 +11,7 @@ import '../../services/ad_service.dart';
 import '../../services/app_feedback.dart';
 import '../../services/marketplace_state.dart';
 import '../../services/supabase_service.dart';
+import '../../services/currency_converter.dart';
 import 'chat_screen.dart';
 
 class ListingDetailsScreen extends StatefulWidget {
@@ -103,6 +104,7 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                     fontWeight: FontWeight.w800,
                   ),
                 ),
+                YemeniCurrencyEstimate(listing: listing),
                 const SizedBox(height: 12),
                 Card(
                   child: Column(

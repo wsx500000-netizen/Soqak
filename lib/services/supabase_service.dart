@@ -201,6 +201,27 @@ class SupabaseService {
     return rows.cast<Map<String, dynamic>>();
   }
 
+  static Future<Map<String, double>> loadExchangeRates() async {
+    if (!isConfigured) {
+      return const {'SAR_TO_YER': 640, 'USD_TO_YER': 2400};
+    }
+    final rows = await client
+        .from('exchange_rates')
+        .select('code,yer_per_unit');
+    final result = <String, double>{
+      'SAR_TO_YER': 640,
+      'USD_TO_YER': 2400,
+    };
+    for (final row in rows) {
+      final code = row['code'] as String?;
+      final value = (row['yer_per_unit'] as num?)?.toDouble();
+      if (code != null && value != null && value > 0) {
+        result[code] = value;
+      }
+    }
+    return result;
+  }
+
   static Future<int> unreadConversationCount() async {
     final conversations = await loadConversations();
     return conversations.fold<int>(
@@ -423,6 +444,100 @@ class SupabaseService {
       'conversation_id': conversationId,
       'sender_id': user.id,
       'body': body.trim(),
+      'message_type': 'text',
+    });
+  }
+
+  static Future<String> uploadChatMedia({
+    required String conversationId,
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in before uploading chat media.');
+    if (bytes.isEmpty) throw ArgumentError('The selected file is empty.');
+    if (bytes.lengthInBytes > 25 * 1024 * 1024) {
+      throw ArgumentError('The selected file must be smaller than 25 MB.');
+    }
+    final extension = fileName.contains('.')
+        ? fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase()
+        : 'bin';
+    final objectPath =
+        '${user.id}/$conversationId/${DateTime.now().microsecondsSinceEpoch}-$fileName';
+    await client.storage.from('chat-media').uploadBinary(
+          objectPath,
+          bytes,
+          fileOptions: FileOptions(
+            upsert: false,
+            contentType: _mediaContentType(extension),
+          ),
+        );
+    return objectPath;
+  }
+
+  static String _mediaContentType(String extension) {
+    return switch (extension) {
+      'pdf' => 'application/pdf',
+      'doc' => 'application/msword',
+      'docx' =>
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'xls' => 'application/vnd.ms-excel',
+      'xlsx' =>
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'ppt' => 'application/vnd.ms-powerpoint',
+      'pptx' =>
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      'txt' => 'text/plain',
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      'm4a' => 'audio/mp4',
+      'aac' => 'audio/aac',
+      'mp3' => 'audio/mpeg',
+      'wav' => 'audio/wav',
+      _ => 'application/octet-stream',
+    };
+  }
+
+  static Future<String> signedChatMediaUrl(String objectPath) async {
+    return client.storage
+        .from('chat-media')
+        .createSignedUrl(objectPath, 60 * 60);
+  }
+
+  static Future<void> sendChatAudio({
+    required String conversationId,
+    required String objectPath,
+    required int durationSeconds,
+  }) async {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in before sending audio.');
+    await client.from('messages').insert({
+      'conversation_id': conversationId,
+      'sender_id': user.id,
+      'body': 'رسالة صوتية',
+      'message_type': 'audio',
+      'media_path': objectPath,
+      'duration_seconds': durationSeconds,
+    });
+  }
+
+  static Future<void> sendChatFile({
+    required String conversationId,
+    required String objectPath,
+    required String fileName,
+    required int fileSize,
+  }) async {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in before sending files.');
+    await client.from('messages').insert({
+      'conversation_id': conversationId,
+      'sender_id': user.id,
+      'body': fileName,
+      'message_type': 'file',
+      'media_path': objectPath,
+      'media_name': fileName,
+      'media_size': fileSize,
     });
   }
 
@@ -480,6 +595,7 @@ class SupabaseService {
       'body': 'صورة',
       'message_type': 'image',
       'image_path': objectPath,
+      'media_path': objectPath,
     });
   }
 

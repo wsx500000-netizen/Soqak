@@ -25,15 +25,29 @@ class MarketplaceState extends ChangeNotifier {
     final generation = ++_loadGeneration;
     try {
       if (SupabaseService.isConfigured) {
+        final db = await LocalDatabase.instance.database;
+        final cachedRows = await db.query(
+          'listings',
+          where: "status = 'approved'",
+          orderBy: 'isFeatured DESC',
+          limit: 60,
+        );
+        if (cachedRows.isNotEmpty && generation == _loadGeneration) {
+          listings
+            ..clear()
+            ..addAll(cachedRows.map((row) => _listingFromRow(row)));
+          isLoading = false;
+          notifyListeners();
+        }
         final cloudListings = await SupabaseService.loadListings();
         final cloudMyListings = await SupabaseService.loadMyListings();
-        final db = await LocalDatabase.instance.database;
         await _loadUserPreferences(db);
         if (generation != _loadGeneration) return;
         listings.clear();
         myListings.clear();
         listings.addAll(cloudListings);
         myListings.addAll(cloudMyListings);
+        await _cacheApprovedListings(db, cloudListings);
         loadError = null;
         return;
       }
@@ -326,14 +340,39 @@ class MarketplaceState extends ChangeNotifier {
     );
   }
 
+  Future<void> _cacheApprovedListings(
+    Database db,
+    List<ListingModel> listings,
+  ) async {
+    await db.transaction((txn) async {
+      await txn.delete(
+        'listings',
+        where: 'isMine = 0',
+      );
+      for (final listing in listings.take(60)) {
+        await txn.insert(
+          'listings',
+          _listingRow(listing, isMine: false),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
+  }
+
   Future<void> refreshListings() async {
     if (SupabaseService.isConfigured) {
+      final refreshedListings = await SupabaseService.loadListings();
+      final refreshedMyListings = await SupabaseService.loadMyListings();
       listings
         ..clear()
-        ..addAll(await SupabaseService.loadListings());
+        ..addAll(refreshedListings);
       myListings
         ..clear()
-        ..addAll(await SupabaseService.loadMyListings());
+        ..addAll(refreshedMyListings);
+      await _cacheApprovedListings(
+        await LocalDatabase.instance.database,
+        refreshedListings,
+      );
       loadError = null;
       notifyListeners();
       return;

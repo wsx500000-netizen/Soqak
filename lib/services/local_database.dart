@@ -9,6 +9,7 @@ class LocalDatabase {
   LocalDatabase._();
 
   static final LocalDatabase instance = LocalDatabase._();
+  static bool dataSaverEnabled = false;
   static const demoAdminPassword = 'SoqakDemo!2026';
   static const demoUserEmail = 'buyer@soqak.app';
   static const demoUserPassword = 'SoqakBuyer!2026';

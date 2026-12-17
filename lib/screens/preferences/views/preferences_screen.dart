@@ -15,6 +15,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
   bool _listingUpdates = true;
   bool _chatNotifications = true;
   bool _marketingMessages = false;
+  bool _dataSaver = false;
 
   @override
   void initState() {
@@ -38,10 +39,14 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
         .getSettingBool('notifications.listings', defaultValue: true);
     final chat = await LocalDatabase.instance
         .getSettingBool('notifications.messages', defaultValue: true);
+    final dataSaver = await LocalDatabase.instance
+        .getSettingBool('data_saver', defaultValue: false);
     if (!mounted) return;
     setState(() {
       _listingUpdates = listing;
       _chatNotifications = chat;
+      _dataSaver = dataSaver;
+      LocalDatabase.dataSaverEnabled = dataSaver;
     });
   }
 
@@ -117,6 +122,20 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
               onChanged: (value) => setState(() => _marketingMessages = value),
               title: const Text('رسائل ترويجية'),
               subtitle: const Text('عروض الباقات والبائعين المختارين'),
+            ),
+            const Divider(height: 1),
+            SwitchListTile(
+              value: _dataSaver,
+              onChanged: (value) async {
+                setState(() => _dataSaver = value);
+                LocalDatabase.dataSaverEnabled = value;
+                await LocalDatabase.instance
+                    .setSettingBool('data_saver', value);
+              },
+              title: const Text('وضع توفير البيانات'),
+              subtitle: const Text(
+                'خفض جودة الصور المصغرة وتأجيل الصور الكبيرة في الدردشة',
+              ),
             ),
           ],
         ),
